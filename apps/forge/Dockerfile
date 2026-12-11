@@ -18,8 +18,10 @@ RUN apt-get update \
 
 # Type 1 versions of the EC/T1 fonts. Without them TeX draws bitmap fonts
 # with Metafont on every build: slow (about 5 s) and blurry when zoomed.
+# texlive-publishers: journal and conference classes (IEEEtran, ACM, Springer
+# LNCS, Elsevier, and more).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends cm-super \
+ && apt-get install -y --no-install-recommends cm-super texlive-publishers \
  && rm -rf /var/lib/apt/lists/* /usr/share/doc/*
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node

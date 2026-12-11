@@ -19,7 +19,7 @@ begin
   -- 1. Profiles are created by the trigger.
   select count(*) into n from public.profiles where id in (ana, ben);
   if n <> 2 then raise exception 'FAIL profile trigger: % rows', n; end if;
-  results := results || 'profile trigger creates profiles';
+  results := array_append(results, 'profile trigger creates profiles'::text);
 
   -- Act as Ana.
   perform set_config('role', 'authenticated', true);
@@ -30,14 +30,14 @@ begin
   if n <> 1 then raise exception 'FAIL ana create/trim'; end if;
   select count(*) into n from public.project_members where project_id = ana_project and user_id = ana and role = 'owner';
   if n <> 1 then raise exception 'FAIL owner membership'; end if;
-  results := results || 'owner can create, name trimmed, owner membership added';
+  results := array_append(results, 'owner can create, name trimmed, owner membership added'::text);
 
   -- Ana cannot create a project for Ben (owner_id is not writable).
   begin
     execute format('insert into public.projects (name, owner_id) values (%L, %L)', 'spoof', ben);
     raise exception 'FAIL spoofed owner insert allowed';
   exception when insufficient_privilege then
-    results := results || 'cannot set owner_id on insert';
+    results := array_append(results, 'cannot set owner_id on insert'::text);
   end;
 
   -- Ana cannot write the activity log directly.
@@ -45,7 +45,7 @@ begin
     insert into public.activity_log (user_id, action) values (ben, 'signed_in');
     raise exception 'FAIL direct activity insert allowed';
   exception when insufficient_privilege then
-    results := results || 'cannot write activity_log directly';
+    results := array_append(results, 'cannot write activity_log directly'::text);
   end;
 
   -- Ana cannot call the rate limiter without the secret.
@@ -53,7 +53,7 @@ begin
     perform public.rate_limit_hit('wrong', 'k', 1, 60);
     raise exception 'FAIL rate limiter accepted wrong secret';
   exception when insufficient_privilege then
-    results := results || 'rate limiter rejects wrong secret';
+    results := array_append(results, 'rate limiter rejects wrong secret'::text);
   end;
 
   -- Ana cannot read the private schema tables.
@@ -61,7 +61,7 @@ begin
     perform 1 from private.app_secrets;
     raise exception 'FAIL private schema readable';
   exception when insufficient_privilege then
-    results := results || 'private schema not readable';
+    results := array_append(results, 'private schema not readable'::text);
   end;
 
   -- Act as Ben.
@@ -75,7 +75,7 @@ begin
   if n <> 0 then raise exception 'FAIL ben can read ana profile'; end if;
   select count(*) into n from public.activity_log where user_id = ana;
   if n <> 0 then raise exception 'FAIL ben can read ana activity'; end if;
-  results := results || 'other user cannot read projects, members, profiles, activity';
+  results := array_append(results, 'other user cannot read projects, members, profiles, activity'::text);
 
   update public.projects set name = 'hacked', deleted_at = now() where id = ana_project;
   get diagnostics n = row_count;
@@ -83,20 +83,20 @@ begin
   update public.profiles set display_name = 'hacked' where id = ana;
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'FAIL ben updated ana profile'; end if;
-  results := results || 'other user cannot update projects or profiles';
+  results := array_append(results, 'other user cannot update projects or profiles'::text);
 
   begin
     delete from public.projects where id = ana_project;
     raise exception 'FAIL delete allowed';
   exception when insufficient_privilege then
-    results := results || 'hard delete not allowed through the API';
+    results := array_append(results, 'hard delete not allowed through the API'::text);
   end;
 
   begin
     insert into public.project_members (project_id, user_id, role) values (ana_project, ben, 'owner');
     raise exception 'FAIL ben added himself as member';
   exception when insufficient_privilege then
-    results := results || 'cannot add yourself to a project';
+    results := array_append(results, 'cannot add yourself to a project'::text);
   end;
 
   -- Back to Ana: soft delete and restore work, deleted_at uses the server clock.
@@ -105,7 +105,7 @@ begin
   select deleted_at > now() - interval '1 minute' into ok from public.projects where id = ana_project;
   if not ok then raise exception 'FAIL deleted_at not server-set'; end if;
   update public.projects set deleted_at = null where id = ana_project;
-  results := results || 'owner can bin and restore; bin date set by server';
+  results := array_append(results, 'owner can bin and restore; bin date set by server'::text);
 
   -- 2-step: once Ana has a verified factor, an aal1 session sees nothing.
   perform set_config('role', 'postgres', true);
@@ -117,7 +117,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', ana, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   select count(*) into n from public.projects where id = ana_project;
   if n <> 1 then raise exception 'FAIL aal2 session cannot read'; end if;
-  results := results || '2FA accounts: password-only session blocked, aal2 session allowed';
+  results := array_append(results, '2FA accounts: password-only session blocked, aal2 session allowed'::text);
 
   -- Anonymous visitors see nothing.
   perform set_config('role', 'anon', true);
@@ -126,7 +126,7 @@ begin
     perform 1 from public.projects;
     raise exception 'FAIL anon can query projects';
   exception when insufficient_privilege then
-    results := results || 'anonymous visitors cannot query tables';
+    results := array_append(results, 'anonymous visitors cannot query tables'::text);
   end;
 
   perform set_config('role', 'postgres', true);

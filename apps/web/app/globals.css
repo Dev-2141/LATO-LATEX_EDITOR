@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f4ee;
+  --color-surface: #ffffff;
+  --color-ink: #161a2e;
+  --color-ink-soft: #2a2f4a;
+  --color-muted: #5b6075;
+  --color-line: #e4dfd5;
+  --color-line-strong: #cfc8ba;
+  --color-accent: #b4441e;
+  --color-accent-strong: #933517;
+  --color-accent-wash: #f6e7df;
+  --color-ok: #2f6b4f;
+  --color-ok-wash: #e3f0e8;
+  --color-danger: #b42318;
+  --color-danger-wash: #fbe9e7;
+
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display-face), ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* A faint ruled-paper texture for the auth screens. */
+.ruled {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    rgb(22 26 46 / 0.05) 31px,
+    rgb(22 26 46 / 0.05) 32px
+  );
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

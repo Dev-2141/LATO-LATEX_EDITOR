@@ -87,3 +87,26 @@ h1, h2, h3 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Small toolbar buttons in Lens. */
+.lens-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-line-strong);
+  background: rgb(253 248 247 / 0.8);
+  color: var(--color-ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.lens-btn:hover:not(:disabled) {
+  background: var(--color-surface);
+}
+.lens-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

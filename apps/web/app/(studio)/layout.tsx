@@ -43,7 +43,7 @@ export default async function StudioLayout({ children }: { children: React.React
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10">{children}</main>
       <footer className="border-t border-line py-6 text-center text-xs text-muted">
-        LATO · Phase 0 preview
+        LATO · Phase 1 preview
       </footer>
     </div>
   );

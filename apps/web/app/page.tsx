@@ -82,7 +82,7 @@ leaving only the work.
       </main>
 
       <footer className="border-t border-line py-6 text-center text-xs text-muted">
-        LATO · Phase 0 preview: accounts and projects. The editor arrives in Phase 1.
+        LATO · Phase 1 preview: write, build and preview single-file documents.
       </footer>
     </div>
   );

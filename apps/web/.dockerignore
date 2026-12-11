@@ -3,5 +3,6 @@ node_modules
 .env*
 !.env.example
 tests
+public/pdfjs
 playwright-report
 test-results

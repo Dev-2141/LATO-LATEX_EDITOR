@@ -17,6 +17,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 RUN addgroup -S lato && adduser -S lato -G lato
 COPY --from=build --chown=lato:lato /app/.next/standalone ./
 COPY --from=build --chown=lato:lato /app/.next/static ./.next/static
+COPY --from=build --chown=lato:lato /app/public ./public
 USER lato
 EXPOSE 3000
 CMD ["node", "server.js"]

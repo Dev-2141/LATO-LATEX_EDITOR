@@ -1,0 +1,8 @@
+# Forge latexmk settings. Shell escape is forced off for every engine.
+$pdflatex = 'pdflatex -no-shell-escape -interaction=nonstopmode -file-line-error -synctex=1 %O %S';
+$xelatex  = 'xelatex -no-shell-escape -interaction=nonstopmode -file-line-error -synctex=1 %O %S';
+$lualatex = 'lualatex -no-shell-escape -interaction=nonstopmode -file-line-error -synctex=1 %O %S';
+$max_repeat = 5;
+$bibtex_use = 2;
+$show_time = 0;
+$silent = 1;

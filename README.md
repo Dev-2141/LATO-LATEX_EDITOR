@@ -1,7 +1,8 @@
 # LATO
 
-A self-hostable LaTeX studio. This is **Phase 0 (Foundation)**: accounts,
-secure sign-in and an empty project dashboard, on Next.js 16 and Supabase.
+A self-hostable LaTeX studio on Next.js 16 and Supabase. This is **Phase 1
+(Write and build)**: on top of Phase 0's accounts and secure sign-in, every
+project now opens in an editor with a live PDF preview.
 
 ```
 LATO/
@@ -14,7 +15,13 @@ LATO/
 │  ├─ lib/security/          rate limits, breached-password check, safe redirects
 │  ├─ app/(auth)/            sign in, sign up, 2-step code, reset password
 │  ├─ app/(studio)/          projects dashboard, settings, data export
+│  ├─ app/(editor)/          the editor page and its save actions
+│  ├─ app/api/projects/[id]/compile/   asks Forge for a PDF
+│  ├─ components/editor/     Inkwell (editor), Lens (PDF viewer), Workspace
+│  ├─ lib/tex/log-parser.ts  turns TeX logs into clear messages
 │  └─ tests/unit/            Vitest unit tests
+├─ apps/forge/               Forge: TeX Live compile service in a locked-down container
+├─ docker-compose.yml        Forge + web together
 ├─ supabase/migrations/      database schema and Row Level Security
 ├─ supabase/tests/           RLS test (two users, proves isolation)
 └─ scripts/backup.sh         encrypted nightly database backup
@@ -24,6 +31,17 @@ LATO/
 > `middleware.ts` is replaced by `apps/web/proxy.ts`; the helper it needed,
 > `lib/supabase/middleware.ts`, is now filled in. Delete the old root
 > `middleware.ts` if it is still there: Next.js refuses to start with both.
+
+## What Phase 1 adds
+
+| Area | What works |
+| --- | --- |
+| Inkwell editor | LaTeX highlighting, line numbers, fold `\begin…\end` blocks, bracket matching and auto-close, find and replace, multiple cursors, undo history |
+| Saving | Autosave about a second after you stop typing, with a safety check so two tabs can never silently overwrite each other |
+| Forge builds | pdfLaTeX, XeLaTeX or LuaLaTeX with latexmk (BibTeX and biber run when needed); Ctrl/Cmd+Enter builds, Ctrl/Cmd+S saves |
+| Lens PDF preview | Sharp at any zoom, fit to width, page jump, download |
+| Clear errors | Errors and warnings in plain words with hints; click one to jump to the line; full log on demand |
+| Phones | Source and PDF tabs on small screens |
 
 ## What Phase 0 includes
 
@@ -47,6 +65,18 @@ npm install
 npm run dev                     # http://localhost:3000
 ```
 
+Builds need Forge. With Docker installed, from the repository root:
+
+```bash
+export FORGE_SECRET=$(openssl rand -hex 32)   # same value in apps/web/.env.local
+docker compose up -d forge                    # first build downloads TeX Live (~4 GB)
+```
+
+For `npm run dev` outside Docker, publish Forge on localhost only, e.g.
+`docker run -d -p 127.0.0.1:8080:8080 -e FORGE_SECRET=$FORGE_SECRET --read-only --tmpfs /tmp --tmpfs /home/forge:uid=10001,gid=10001 --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 256 lato-forge`
+and set `FORGE_URL=http://127.0.0.1:8080`. `docker compose up -d` runs both
+services with Forge on an internal network that has no internet access.
+
 Environment variables (server-only, never sent to the browser):
 
 | Name | Value |
@@ -55,6 +85,8 @@ Environment variables (server-only, never sent to the browser):
 | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_...` (Supabase > Project Settings > API Keys) |
 | `SITE_URL` | Public address of the app, used in email links |
 | `RATE_LIMIT_SECRET` | `openssl rand -hex 32`; store its SHA-256 in the database (below) |
+| `FORGE_URL` | Address of Forge, e.g. `http://127.0.0.1:8080` |
+| `FORGE_SECRET` | `openssl rand -hex 32`; the same value is given to Forge |
 
 ## Set up a new Supabase project
 
@@ -79,13 +111,20 @@ Environment variables (server-only, never sent to the browser):
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
+Forge has its own checks. `node --test apps/forge/test/` covers path
+handling; with Forge running, `FORGE_SECRET=… node apps/forge/test/attack.mjs`
+builds real documents with all three engines and tries 15 hostile ones
+(shell escape, reading `/etc/passwd`, writing outside the folder, endless
+loops, path tricks, forged or replayed requests). All must pass.
+
 Run `supabase/tests/rls_test.sql` in the SQL editor: it creates two throwaway
 users, proves neither can read or change the other's rows, and rolls
 everything back. It ends with `ROLLBACK_OK` when all checks pass.
 
 ## Host it
 
-`apps/web/Dockerfile` builds a small standalone image that runs as a non-root
+`docker compose up -d` builds and starts Forge and the web app (web on
+`127.0.0.1:3000`). `apps/web/Dockerfile` builds a small standalone image that runs as a non-root
 user (`docker build -t lato-web apps/web`). Put it behind a TLS proxy such as
 Caddy, which must overwrite `X-Forwarded-For` and `X-Real-IP` with the real
 client address (rate limits rely on it). The full Docker Compose stack,

@@ -1,4 +1,4 @@
-# LATO security notes (Phase 0)
+# LATO security notes (Phase 1)
 
 No software can promise zero vulnerabilities. LATO uses defence in depth:
 each layer assumes the one in front of it has failed.
@@ -45,7 +45,36 @@ each layer assumes the one in front of it has failed.
 - Redirect targets (`?next=`) are checked so they can't leave the site.
 - Email links use `SITE_URL`, never the request's Host header.
 
+## Builds (Forge)
+Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
+- **TeX itself:** shell escape off (`\write18` does nothing), and TeX may
+  only read and write inside the build folder (`openin_any=p`,
+  `openout_any=p`): no absolute paths, no `..`.
+- **The process:** a fresh folder per build, deleted afterwards; a time limit
+  (60 s) that kills the whole process group; one build at a time; file count,
+  file size and total size caps; a minimal environment with no secrets.
+- **The container:** non-root user, read-only filesystem, all Linux
+  capabilities dropped, `no-new-privileges`, 2 GB memory, 1 CPU, 256
+  processes, and an internal Docker network with **no internet access**.
+- **The service:** only accepts requests signed with `FORGE_SECRET`
+  (HMAC-SHA256 over a timestamp and the body, valid for 60 s), compared in
+  constant time. It refuses to start with a weak secret.
+- **The web app:** the compile route checks the session, 2-step status, a
+  same-origin request and a rate limit (30 builds per 5 minutes), and reads
+  the files with the user's own session, so Row Level Security decides what
+  can be built. Forge never sees the database or any user credentials.
+- `apps/forge/test/attack.mjs` tests these defences against a running Forge.
+
+## Editing
+- Saves use an optimistic version check in the database (`save_file`), so a
+  stale tab can't overwrite newer work; the user chooses what to keep.
+- Files are limited to 2 MB and a safe set of path characters; only owners
+  and editors can write (RLS), viewers can read.
+
 ## Known limits, planned for later phases
+- Builds from different users share one Forge container one at a time.
+  Before opening LATO to the public, run Forge under gVisor
+  (`runtime: runsc`) and move to one throwaway container per build (Phase 7).
 - Supabase's own per-IP limits see the app server's IP, not the visitor's;
   LATO's own limiter covers this.
 - No CAPTCHA yet; add one before opening sign-up to the public.

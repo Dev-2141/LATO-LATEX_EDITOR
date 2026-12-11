@@ -69,6 +69,10 @@ export async function updateSession(request: NextRequest, requestHeaders: Header
   const signedIn = Boolean(data?.claims?.sub);
   const { pathname, search } = request.nextUrl;
 
+  if (!signedIn && pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "Please sign in again." }, { status: 401 });
+  }
+
   if (!signedIn && !matches(pathname, PUBLIC_PATHS)) {
     const target = new URL("/sign-in", request.url);
     target.searchParams.set("next", `${pathname}${search}`);

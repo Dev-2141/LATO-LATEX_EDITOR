@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CreateProjectForm } from "@/components/create-project-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Alert, cx } from "@/components/ui";
+import { Alert, buttonStyles, cx } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { binProject, restoreProject } from "./actions";
 
@@ -31,7 +31,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl font-semibold tracking-tight">Projects</h1>
-          <p className="mt-1 text-muted">Each project will hold the files of one document.</p>
+          <p className="mt-1 text-muted">Each project holds the source of one document.</p>
         </div>
         <div className="flex glass rounded-xl border border-white/60 p-1 text-sm ring-1 ring-line/60" role="tablist">
           <Link
@@ -80,9 +80,9 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               : null;
             return (
               <li key={p.id} className="flex flex-col rounded-3xl p-5 glass border border-white/60 ring-1 ring-line/60 shadow-lg shadow-ink-soft/[0.06] transition-transform duration-300 hover:-translate-y-0.5">
-                <div className="mb-4 flex h-24 items-center justify-center rounded-2xl bg-linear-to-br from-accent-wash via-paper to-line/60 font-mono text-xs text-ink-soft/70">
+                <Link href={inBin ? "/projects?view=bin" : `/projects/${p.id}`} tabIndex={-1} aria-hidden="true" className="mb-4 flex h-24 items-center justify-center rounded-2xl bg-linear-to-br from-accent-wash via-paper to-line/60 font-mono text-xs text-ink-soft/70">
                   \begin{"{document}"}
-                </div>
+                </Link>
                 <h2 className="truncate font-display text-xl font-semibold" title={p.name}>
                   {p.name}
                 </h2>
@@ -102,9 +102,9 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                     </form>
                   ) : (
                     <>
-                      <span className="rounded-md bg-accent-wash px-2 py-1 text-xs font-medium text-accent-strong">
-                        Editor arrives in Phase 1
-                      </span>
+                      <Link href={`/projects/${p.id}`} className={`${buttonStyles.primary} px-3.5 py-1.5`}>
+                        Open
+                      </Link>
                       {p.owner_id === user.id ? (
                         <form action={binProject}>
                           <input type="hidden" name="id" value={p.id} />
@@ -140,7 +140,7 @@ function EmptyState({ inBin }: { inBin: boolean }) {
       <p className="mt-2 max-w-sm text-sm text-muted">
         {inBin
           ? "Projects you move to the bin wait here for 30 days."
-          : "Create your first project above. In Phase 1 you'll open it in the editor and build a PDF."}
+          : "Create your first project above, then open it to write and build your PDF."}
       </p>
     </div>
   );

@@ -34,6 +34,7 @@ create policy "blobs: require 2fa when enrolled" on public.project_blobs
 
 revoke all on public.project_blobs from anon, authenticated;
 grant select on public.project_blobs to authenticated;
+grant insert (project_id, sha256, bytes) on public.project_blobs to authenticated;
 
 -- The database computes the hash itself, and enforces the project quota.
 create or replace function private.check_blob()

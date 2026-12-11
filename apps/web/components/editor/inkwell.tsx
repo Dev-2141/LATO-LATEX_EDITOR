@@ -33,9 +33,13 @@ import {
   closeBrackets,
   closeBracketsKeymap,
   completionKeymap,
+  snippet,
+  snippetCompletion,
+  type Completion,
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
+import { COMMANDS, ENVIRONMENTS } from "@/lib/tex/catalog";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { tags as t } from "@lezer/highlight";
 import { draftField, markClicks, marksField, redline, setDraft, setMarks, suggestModeEffect, type Draft, type Mark } from "./live-extensions";
@@ -72,6 +76,11 @@ export type CompletionData = {
   texFiles: string[];
   imageFiles: string[];
   bibFiles: string[];
+  /** \label{…} names in the project, for \ref and friends. */
+  labels?: { name: string; detail?: string }[];
+  /** Commands and environments the project defines itself. */
+  userCommands?: { name: string; args: number }[];
+  userEnvironments?: string[];
 };
 
 export type LineMark = { line: number; level: "error" | "warning" | "info" };
@@ -89,19 +98,76 @@ type Props = {
   onComment?(): void;
   /** Jump-link: show the cursor's place in the PDF. */
   onLocate?(): void;
+  /** The cursor moved to another line. */
+  onCursor?(line: number): void;
 };
 
-// --- Suggestions: citation keys and project file paths ------------------------
+// --- Smart assist: commands, environments, labels, citations, files ---------
 
 const CITE = /\\(?:[a-zA-Z]*cite[a-zA-Z]*|nocite)\*?(?:\[[^\]]*\]){0,2}\{([^{}]*)$/;
+const REF = /\\(?:ref|eqref|pageref|autoref|cref|Cref|crefrange|nameref|vref|labelcref|subref)\*?\{([^{}]*)$/;
 const INPUT = /\\(input|include|subfile|includeonly)\{([^{}]*)$/;
 const GRAPHIC = /\\includegraphics\*?(?:\[[^\]]*\])?\{([^{}]*)$/;
 const BIB = /\\(?:bibliography|addbibresource)(?:\[[^\]]*\])?\{([^{}]*)$/;
+const BEGIN = /\\begin\{([a-zA-Z*]*)$/;
+const END = /\\end\{([a-zA-Z*]*)$/;
+const COMMAND = /\\([a-zA-Z@]*)$/;
+
+// Built once: the catalog never changes.
+const commandOptions: Completion[] = COMMANDS.map((cmd) =>
+  cmd.snippet
+    ? // A final empty field: Tab after the last argument jumps past the closing brace.
+      snippetCompletion(cmd.snippet.includes("${") ? `${cmd.snippet}\${}` : cmd.snippet, { label: `\\${cmd.name}`, detail: cmd.detail, type: "function" })
+    : { label: `\\${cmd.name}`, detail: cmd.detail, type: "keyword" },
+);
+
+/** Inserts a whole environment, replacing a "}" that closeBrackets typed. */
+function envCompletion(name: string, detail: string, body?: string, args?: string, boost = 0): Completion {
+  return {
+    label: name,
+    detail,
+    type: "type",
+    boost,
+    apply: (view, completion, from, to) => {
+      const after = view.state.sliceDoc(to, to + 1);
+      const end = after === "}" ? to + 1 : to;
+      const template = `${name}}${args ?? ""}\n${body ?? "\t${}"}\n\\end{${name}}\${}`;
+      snippet(template)(view, completion, from, end);
+    },
+  };
+}
+
+/** The innermost \begin{…} before `pos` that has no \end yet. */
+function openEnvironment(text: string): string | null {
+  const stack: string[] = [];
+  for (const m of text.matchAll(/\\(begin|end)\{([^{}]+)\}/g)) {
+    if (m[1] === "begin") stack.push(m[2]);
+    else {
+      const i = stack.lastIndexOf(m[2]);
+      if (i >= 0) stack.length = i;
+    }
+  }
+  return stack.at(-1) ?? null;
+}
+
+/** Project labels plus any just typed in this file (the project index lags a moment). */
+function labelOptions(known: { name: string; detail?: string }[], text: string): Completion[] {
+  const seen = new Set(known.map((l) => l.name));
+  const fresh: Completion[] = [];
+  for (const m of text.matchAll(/\\label\s*\{([^{}\s]+)\}/g)) {
+    if (seen.has(m[1])) continue;
+    seen.add(m[1]);
+    fresh.push({ label: m[1], detail: "this file", type: "variable" });
+  }
+  return [...known.map((l) => ({ label: l.name, detail: l.detail, type: "variable" })), ...fresh];
+}
 
 function makeCompletionSource(data: () => CompletionData) {
   return (ctx: CompletionContext): CompletionResult | null => {
     const line = ctx.state.doc.lineAt(ctx.pos);
     const before = line.text.slice(Math.max(0, ctx.pos - line.from - 300), ctx.pos - line.from);
+    // Nothing to suggest inside a comment.
+    if (/(^|[^\\])%/.test(before)) return null;
     const d = data();
 
     let m = CITE.exec(before);
@@ -111,6 +177,15 @@ function makeCompletionSource(data: () => CompletionData) {
       return {
         from: ctx.pos - typed.length,
         options: d.citeKeys.map((c) => ({ label: c.key, detail: c.detail, type: "constant" })),
+        validFor: /^[^,}\s]*$/,
+      };
+    }
+    m = REF.exec(before);
+    if (m) {
+      const typed = m[1].slice(m[1].lastIndexOf(",") + 1).trimStart();
+      return {
+        from: ctx.pos - typed.length,
+        options: labelOptions(d.labels ?? [], ctx.state.doc.toString()),
         validFor: /^[^,}\s]*$/,
       };
     }
@@ -135,6 +210,43 @@ function makeCompletionSource(data: () => CompletionData) {
         options: d.bibFiles.map((p) => ({ label: p, type: "text" })),
         validFor: /^[^,}]*$/,
       };
+    }
+    m = BEGIN.exec(before);
+    if (m) {
+      const known = new Set(ENVIRONMENTS.map((e) => e.name));
+      const options = [
+        ...ENVIRONMENTS.map((e) => envCompletion(e.name, e.detail, e.body, e.args)),
+        ...(d.userEnvironments ?? []).filter((n) => !known.has(n)).map((n) => envCompletion(n, "defined in this project")),
+      ];
+      return { from: ctx.pos - m[1].length, options, validFor: /^[a-zA-Z*]*$/ };
+    }
+    m = END.exec(before);
+    if (m) {
+      const open = openEnvironment(ctx.state.sliceDoc(Math.max(0, ctx.pos - 20000), ctx.pos - m[0].length));
+      const names = new Set<string>(open ? [open] : []);
+      for (const e of ENVIRONMENTS) names.add(e.name);
+      return {
+        from: ctx.pos - m[1].length,
+        options: [...names].map((n) => ({ label: n, type: "type", boost: n === open ? 99 : 0, detail: n === open ? "closes the open environment" : undefined })),
+        validFor: /^[a-zA-Z*]*$/,
+      };
+    }
+    m = COMMAND.exec(before);
+    if (m && (m[1].length > 0 || ctx.explicit)) {
+      const builtIn = new Set(COMMANDS.map((c) => c.name));
+      const own = (d.userCommands ?? [])
+        .filter((c) => !builtIn.has(c.name))
+        .map((c) =>
+          c.args > 0
+            ? snippetCompletion(`\\${c.name}${Array.from({ length: Math.min(c.args, 9) }, () => "{${}}").join("")}\${}`, {
+                label: `\\${c.name}`,
+                detail: "defined in this project",
+                type: "function",
+                boost: 1,
+              })
+            : { label: `\\${c.name}`, detail: "defined in this project", type: "keyword", boost: 1 },
+        );
+      return { from: ctx.pos - m[0].length, options: [...own, ...commandOptions], validFor: /^\\[a-zA-Z@]*$/ };
     }
     return null;
   };
@@ -354,6 +466,11 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       ]),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) callbacks.current.onChange(u.state.doc.toString());
+        if (u.selectionSet || u.docChanged) {
+          const line = u.state.doc.lineAt(u.state.selection.main.head).number;
+          if (line !== u.startState.doc.lineAt(Math.min(u.startState.selection.main.head, u.startState.doc.length)).number || u.docChanged)
+            callbacks.current.onCursor?.(line);
+        }
         const before = u.startState.field(draftField, false) ?? null;
         const after = u.state.field(draftField, false) ?? null;
         if (before !== after) callbacks.current.onDraft?.(after);

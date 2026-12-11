@@ -351,7 +351,7 @@ export function Binder(props: Props) {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-1 border-b border-line/60 px-3 py-2">
         <h2 className="mr-auto font-display text-[15px] font-semibold">Files</h2>
         {canEdit ? (

@@ -54,6 +54,28 @@ export async function loadFile(fileId: string) {
   return file ? { content: file.content, version: file.version } : null;
 }
 
+/**
+ * Text of every source file, for the outline, word count and \ref
+ * suggestions. Read with the user's own session, so Row Level Security
+ * decides what comes back. Very large projects send only the first 8 MB.
+ */
+export async function projectTexts(projectId: string) {
+  const parsed = id.safeParse(projectId);
+  if (!parsed.success) return null;
+  const { supabase } = await requireUser();
+  const rows = await files.textContents(supabase, parsed.data);
+  if (!rows) return null;
+  const out: { id: string; path: string; content: string }[] = [];
+  let total = 0;
+  for (const r of rows.sort((a, b) => a.path.localeCompare(b.path))) {
+    if (!/\.(tex|sty|cls|ltx|bib)$/i.test(r.path)) continue;
+    total += r.content.length;
+    if (total > 8 * 1024 * 1024) break;
+    out.push({ id: r.id, path: r.path, content: r.content });
+  }
+  return out;
+}
+
 export async function listProjectFiles(projectId: string) {
   const parsed = id.safeParse(projectId);
   if (!parsed.success) return null;

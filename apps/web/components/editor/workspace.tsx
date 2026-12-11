@@ -11,6 +11,7 @@ import type { FileMeta } from "@/lib/data/project-files";
 import { extensionOf, isImagePath, parentFolders } from "@/lib/files/kinds";
 import { gunzipSync, strFromU8 } from "fflate";
 import { bibKeys } from "@/lib/tex/bib-keys";
+import { buildOutline, projectSymbols, wordCount, type OutlineEntry, type WordCount } from "@/lib/tex/project-index";
 import { forwardSearch, parseSynctex, reverseSearch, type SyncIndex } from "@/lib/tex/synctex";
 import type { TexIssue } from "@/lib/tex/log-parser";
 import { LogoMark } from "../logo";
@@ -20,6 +21,7 @@ import { Inkwell, type CompletionData, type InkwellHandle, type LineMark } from 
 import { Lens, type LensSpot } from "./lens";
 import { liveExtension, type Draft, type Mark } from "./live-extensions";
 import { NotesPanel, type Composer } from "./notes-panel";
+import { OutlinePanel, WordCountDialog } from "./outline-panel";
 import { ShareDialog } from "./share-dialog";
 import { TimeRewind } from "./time-rewind";
 
@@ -81,6 +83,14 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   // Jump-link positions from the last build (unpacked on first use).
   const synctex = useRef<{ b64: string | null; index: SyncIndex | null }>({ b64: null, index: null });
+  // Outline, labels and word count: every source file's text, re-read after edits.
+  const indexTexts = useRef(new Map<string, string>());
+  const [indexTick, setIndexTick] = useState(0);
+  const indexTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleIndex = useRef(() => {
+    if (indexTimer.current) clearTimeout(indexTimer.current);
+    indexTimer.current = setTimeout(() => setIndexTick((n) => n + 1), 700);
+  });
   const [engine, setEngineState] = useState(project.engine);
   const [showLog, setShowLog] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
@@ -201,6 +211,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       const doc = docs.current.get(id);
       if (!doc) return;
       doc.current = text;
+      scheduleIndex.current();
       if (liveIds.current.has(id)) {
         // Pair-write saves on the server; nothing to schedule here.
         doc.saved = text;
@@ -266,6 +277,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       const doc = await p.open(fileId);
       const text = doc.text.toString();
       docs.current.set(fileId, { saved: text, current: text, version: 0 });
+      scheduleIndex.current();
       liveIds.current.add(fileId);
       setLiveFiles((xs) => (xs.includes(fileId) ? xs : [...xs, fileId]));
       // A live document always gets a fresh editor state that starts from the shared text.
@@ -494,11 +506,18 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     }
   }, [canEdit, project.id, saveAll]);
 
-  // Build once on open so the PDF is there straight away.
+  // Build once on open so the PDF is there straight away. With Pair-write,
+  // wait until the shared text is open, so the build includes edits that
+  // reached the live service but not yet the database.
+  const builtOnce = useRef(false);
   useEffect(() => {
-    const t = setTimeout(() => void runBuild(), 0);
+    if (opening || builtOnce.current) return;
+    const t = setTimeout(() => {
+      builtOnce.current = true;
+      void runBuild();
+    }, 0);
     return () => clearTimeout(t);
-  }, [runBuild]);
+  }, [runBuild, opening]);
 
   const changeEngine = async (value: string) => {
     setEngineState(value);
@@ -982,6 +1001,72 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     info: issues.filter((i) => i.level === "info").length,
   };
 
+  // --- Outline, labels, word count ------------------------------------------
+
+  const loadIndexTexts = useCallback(async () => {
+    const rows = await act.projectTexts(project.id);
+    if (!rows) return;
+    indexTexts.current = new Map(rows.map((r) => [r.id, r.content]));
+    setIndexTick((n) => n + 1);
+  }, [project.id]);
+  useEffect(() => {
+    const t = setTimeout(() => void loadIndexTexts(), 0);
+    return () => clearTimeout(t);
+  }, [loadIndexTexts, files.length]);
+
+  const sourceTexts = useCallback(() => {
+    const out = new Map<string, string>();
+    for (const f of files) {
+      if (f.kind !== "text") continue;
+      const t = docs.current.get(f.id)?.current ?? indexTexts.current.get(f.id);
+      if (t !== undefined) out.set(f.path, t);
+    }
+    return out;
+  }, [files]);
+
+  const [symbols, setSymbols] = useState<ReturnType<typeof projectSymbols>>({ labels: [], commands: [], environments: [] });
+  const [outline, setOutline] = useState<OutlineEntry[]>([]);
+  const [outlineOpen, setOutlineOpen] = useState(true);
+  const [cursorLine, setCursorLine] = useState(1);
+  const [words, setWords] = useState<WordCount | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const texts = sourceTexts();
+      setSymbols(projectSymbols(texts));
+      setOutline(buildOutline(mainFile, texts));
+    }, 0);
+    return () => clearTimeout(t);
+  }, [indexTick, sourceTexts, mainFile]);
+
+  const currentHeading = useMemo(() => {
+    if (!active) return -1;
+    let at = -1;
+    outline.forEach((e, i) => {
+      if (e.file === active.path && e.line <= cursorLine) at = i;
+    });
+    return at;
+  }, [outline, active, cursorLine]);
+
+  const cursorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCursor = useCallback((line: number) => {
+    if (cursorTimer.current) clearTimeout(cursorTimer.current);
+    cursorTimer.current = setTimeout(() => setCursorLine(line), 200);
+  }, []);
+
+  const jumpToSource = (path: string, line: number) => {
+    const target = files.find((f) => f.path === path);
+    if (!target || target.kind !== "text") return;
+    if (target.id === activeId) {
+      setMobileTab("source");
+      editor.current?.jumpTo(line);
+    } else void openFile(target, line);
+  };
+
+  const showWordCount = async () => {
+    await loadIndexTexts();
+    setWords(wordCount(mainFile, sourceTexts()));
+  };
+
   // Citation keys from the project's .bib files, refreshed shortly after edits.
   const [citeKeys, setCiteKeys] = useState<CompletionData["citeKeys"]>([]);
   useEffect(() => {
@@ -1003,8 +1088,11 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       texFiles: files.filter((f) => f.path.endsWith(".tex") && f.path !== mainFile).map((f) => f.path),
       imageFiles: files.filter((f) => f.kind === "binary" && /\.(png|jpe?g|pdf)$/i.test(f.path)).map((f) => f.path),
       bibFiles: files.filter((f) => extensionOf(f.path) === "bib").map((f) => f.path),
+      labels: symbols.labels.map((l) => ({ name: l.name, detail: `${l.file}:${l.line}${l.context ? ` · ${l.context}` : ""}` })),
+      userCommands: symbols.commands,
+      userEnvironments: symbols.environments,
     }),
-    [files, mainFile, citeKeys],
+    [files, mainFile, citeKeys, symbols],
   );
 
   // --- Jump-link: source <-> PDF -------------------------------------------
@@ -1361,6 +1449,14 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
             onShowBin={() => void loadBin()}
             onRestore={restore}
           />
+          <OutlinePanel
+            entries={outline}
+            current={currentHeading}
+            open={outlineOpen}
+            onToggle={() => setOutlineOpen((o) => !o)}
+            onJump={(e) => jumpToSource(e.file, e.line)}
+            onWordCount={() => void showWordCount()}
+          />
         </aside>
 
         <div ref={splitBox} className={cx("min-h-0 min-w-0 flex-1", mobileTab === "files" ? "hidden md:flex" : "flex")}>
@@ -1390,6 +1486,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
                 }}
                 onComment={startComment}
                 onLocate={locateInPdf}
+                onCursor={onCursor}
               />
             </div>
             {opening && active?.kind !== "binary" ? (
@@ -1491,6 +1588,16 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           </section>
         </div>
       </div>
+      {words ? (
+        <WordCountDialog
+          count={words}
+          onClose={() => setWords(null)}
+          onJump={(file, line) => {
+            setWords(null);
+            jumpToSource(file, line);
+          }}
+        />
+      ) : null}
       {shareOpen ? (
         <ShareDialog
           projectId={project.id}

@@ -25,6 +25,7 @@ export type ProjectInfo = {
   ownerId: string;
   mainFile: string;
   engine: string;
+  spellLanguage: string;
   isTemplate: boolean;
   deletedAt: string | null;
 };
@@ -59,7 +60,7 @@ function toMeta(r: {
 export async function getProject(db: Db, projectId: string): Promise<ProjectInfo | null> {
   const { data } = await db
     .from("projects")
-    .select("id, name, owner_id, main_file, engine, is_template, deleted_at")
+    .select("id, name, owner_id, main_file, engine, spell_language, is_template, deleted_at")
     .eq("id", projectId)
     .maybeSingle();
   if (!data) return null;
@@ -69,6 +70,7 @@ export async function getProject(db: Db, projectId: string): Promise<ProjectInfo
     ownerId: data.owner_id,
     mainFile: data.main_file,
     engine: data.engine,
+    spellLanguage: (data.spell_language as string | undefined) ?? "en-US",
     isTemplate: data.is_template,
     deletedAt: data.deleted_at,
   };

@@ -39,7 +39,7 @@ export default async function EditorPage({ params }: PageProps<"/projects/[id]">
   return (
     <Workspace
       nonce={nonce}
-      project={{ id: project.id, name: project.name, engine: project.engine, mainFile: project.mainFile }}
+      project={{ id: project.id, name: project.name, engine: project.engine, mainFile: project.mainFile, spellLanguage: project.spellLanguage }}
       files={files}
       texts={Object.fromEntries(texts.map((t) => [t.id, { content: t.content, version: t.version }]))}
       canEdit={effectiveRole === "owner" || effectiveRole === "editor"}

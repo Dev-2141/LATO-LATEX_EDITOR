@@ -1,3 +1,4 @@
+import { DictionaryList } from "@/components/dictionary-list";
 import type { Metadata } from "next";
 import { ChangePasswordForm, ProfileForm, TwoStepSetup } from "@/components/settings-forms";
 import { SubmitButton } from "@/components/submit-button";
@@ -39,10 +40,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   const { notice } = await searchParams;
   const { supabase, user } = await requireUser();
 
-  const [{ data: profile }, { data: factors }, { data: activity }] = await Promise.all([
+  const [{ data: profile }, { data: factors }, { data: activity }, { data: words }] = await Promise.all([
     supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
     supabase.auth.mfa.listFactors(),
     supabase.from("activity_log").select("id, action, ip, user_agent, created_at").order("created_at", { ascending: false }).limit(15),
+    supabase.from("user_words").select("word").order("word").limit(5000),
   ]);
   const totp = factors?.totp?.find((f) => f.status === "verified");
   const n = typeof notice === "string" ? NOTICES[notice] : undefined;
@@ -88,6 +90,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
               Sign out all other devices
             </SubmitButton>
           </form>
+        </Section>
+
+        <Section title="Dictionary" description="Words the spell checker accepts for you, in every project.">
+          <DictionaryList initial={(words ?? []).map((w) => w.word as string)} />
         </Section>
 
         <Section title="Your data" description="A copy of everything LATO stores about you, as a JSON file.">

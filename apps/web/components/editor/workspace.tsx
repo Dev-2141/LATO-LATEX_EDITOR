@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as act from "@/app/(editor)/projects/[id]/actions";
 import * as live from "@/app/(editor)/projects/[id]/collab-actions";
+import * as spell from "@/app/(editor)/projects/[id]/spell-actions";
+import { Speller } from "@/lib/spell/client";
 import { PairWrite, makeAnchor, resolveAnchor, type Connection, type PeerState } from "@/lib/collab/client";
 import type { Note, Notification, Person, Role, Suggestion } from "@/lib/data/collab";
 import type { FileMeta } from "@/lib/data/project-files";
@@ -22,12 +24,14 @@ import { Lens, type LensSpot } from "./lens";
 import { liveExtension, type Draft, type Mark } from "./live-extensions";
 import { NotesPanel, type Composer } from "./notes-panel";
 import { OutlinePanel, WordCountDialog } from "./outline-panel";
+import type { SpellMenu as SpellMenuInfo } from "./spell-extension";
+import { SpellMenu } from "./spell-menu";
 import { ShareDialog } from "./share-dialog";
 import { TimeRewind } from "./time-rewind";
 
 type Props = {
   nonce?: string;
-  project: { id: string; name: string; engine: string; mainFile: string };
+  project: { id: string; name: string; engine: string; mainFile: string; spellLanguage: string };
   files: FileMeta[];
   /** Text already loaded on the server: the main file and .bib files. */
   texts: Record<string, { content: string; version: number }>;
@@ -47,6 +51,14 @@ type BuildState =
   | { kind: "failed"; message: string };
 
 type Doc = { saved: string; current: string; version: number };
+
+const SPELL_NAMES: Record<string, string> = {
+  "en-US": "English (US)",
+  "en-GB": "English (UK)",
+  es: "Español",
+  nl: "Nederlands",
+  off: "Off for everyone",
+};
 
 const ENGINES = [
   { value: "pdflatex", label: "pdfLaTeX" },
@@ -1001,6 +1013,81 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     info: issues.filter((i) => i.level === "info").length,
   };
 
+  // --- Spelling ----------------------------------------------------------------
+
+  const [spellLang, setSpellLang] = useState(project.spellLanguage);
+  const [spellMine, setSpellMine] = useState(true);
+  const [spellMenu, setSpellMenu] = useState<SpellMenuInfo | null>(null);
+  const speller = useRef<Speller | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        if (localStorage.getItem("lato-spell-off") === "1") setSpellMine(false);
+      } catch {
+        /* storage blocked */
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (spellLang === "off" || !spellMine) {
+      speller.current = null;
+      editor.current?.respell();
+      return;
+    }
+    let alive = true;
+    let mine: Speller | null = null;
+    void spell.myWords().then((words) => {
+      if (!alive) return;
+      mine = new Speller(spellLang, words);
+      speller.current = mine;
+      editor.current?.respell();
+    });
+    return () => {
+      alive = false;
+      mine?.destroy();
+      if (speller.current === mine) speller.current = null;
+    };
+  }, [spellLang, spellMine]);
+
+  const getSpeller = useCallback(() => speller.current, []);
+  const suggestWords = useCallback(async (word: string) => (speller.current ? speller.current.suggest(word) : []), []);
+  const closeSpellMenu = useCallback(() => setSpellMenu(null), []);
+
+  const chooseSpelling = async (value: string) => {
+    if (value === "me-off") {
+      setSpellMine(false);
+      try {
+        localStorage.setItem("lato-spell-off", "1");
+      } catch {
+        /* storage blocked */
+      }
+      return;
+    }
+    setSpellMine(true);
+    try {
+      localStorage.removeItem("lato-spell-off");
+    } catch {
+      /* storage blocked */
+    }
+    if (!isOwner || value === spellLang) return;
+    const before = spellLang;
+    setSpellLang(value);
+    const res = await spell.setSpellLanguage({ projectId: project.id, lang: value });
+    if (!res.ok) {
+      setSpellLang(before);
+      setToast("Only the project owner can change the spelling language.");
+    }
+  };
+
+  const addToDictionary = async (word: string) => {
+    setSpellMenu(null);
+    speller.current?.add(word);
+    editor.current?.respell();
+    const res = await spell.addWord(word);
+    if (!res.ok) setToast(res.error ?? "Couldn't add the word to your dictionary.");
+  };
+
   // --- Outline, labels, word count ------------------------------------------
 
   const loadIndexTexts = useCallback(async () => {
@@ -1468,6 +1555,27 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
               mobileTab === "source" ? "flex w-full" : "hidden",
             )}
           >
+            <div className={cx("flex h-9 shrink-0 items-center gap-2 border-b border-line/70 px-3 text-xs text-muted", active?.kind === "binary" && "hidden")}>
+              <span className="truncate font-mono">{active?.path}</span>
+              <div className="ml-auto flex items-center gap-3">
+                <label className="flex items-center gap-1.5">
+                  <span>Spelling</span>
+                  <select
+                    aria-label="Spelling"
+                    value={spellMine ? spellLang : "me-off"}
+                    onChange={(e) => void chooseSpelling(e.target.value)}
+                    className="rounded-md border border-line-strong bg-surface/80 px-1.5 py-0.5 text-xs text-ink"
+                  >
+                    {(isOwner ? Object.keys(SPELL_NAMES) : [spellLang]).map((k) => (
+                      <option key={k} value={k}>
+                        {SPELL_NAMES[k]}
+                      </option>
+                    ))}
+                    <option value="me-off">Off for me</option>
+                  </select>
+                </label>
+              </div>
+            </div>
             <div className={cx("min-h-0 flex-1", active?.kind === "binary" && "hidden")}>
               <Inkwell
                 ref={editor}
@@ -1487,6 +1595,8 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
                 onComment={startComment}
                 onLocate={locateInPdf}
                 onCursor={onCursor}
+                getSpeller={getSpeller}
+                onSpellMenu={setSpellMenu}
               />
             </div>
             {opening && active?.kind !== "binary" ? (
@@ -1588,6 +1698,24 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           </section>
         </div>
       </div>
+      {spellMenu ? (
+        <SpellMenu
+          menu={spellMenu}
+          suggest={suggestWords}
+          canEdit={canEdit || role === "commenter"}
+          onReplace={(text) => {
+            setSpellMenu(null);
+            editor.current?.typeOver(spellMenu.from, spellMenu.to, text);
+          }}
+          onAdd={() => void addToDictionary(spellMenu.word)}
+          onIgnore={() => {
+            setSpellMenu(null);
+            speller.current?.add(spellMenu.word);
+            editor.current?.respell();
+          }}
+          onClose={closeSpellMenu}
+        />
+      ) : null}
       {words ? (
         <WordCountDialog
           count={words}

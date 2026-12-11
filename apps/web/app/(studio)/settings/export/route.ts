@@ -23,11 +23,12 @@ export async function GET() {
     return NextResponse.json({ error: "Too many downloads. Try again later." }, { status: 429 });
   }
 
-  const [profile, projects, memberships, activity] = await Promise.all([
+  const [profile, projects, memberships, activity, words] = await Promise.all([
     supabase.from("profiles").select("display_name, created_at, updated_at").eq("id", user.id).maybeSingle(),
     supabase.from("projects").select("id, name, owner_id, created_at, updated_at, deleted_at").order("created_at"),
     supabase.from("project_members").select("project_id, role, created_at").eq("user_id", user.id),
     supabase.from("activity_log").select("action, detail, ip, user_agent, created_at").order("created_at", { ascending: false }).limit(1000),
+    supabase.from("user_words").select("word, created_at").order("word").limit(5000),
   ]);
 
   await logActivity(supabase, "data_exported");
@@ -41,6 +42,7 @@ export async function GET() {
     projects: projects.data ?? [],
     memberships: memberships.data ?? [],
     activity: activity.data ?? [],
+    dictionary: words.data ?? [],
   };
 
   const stamp = new Date().toISOString().slice(0, 10);

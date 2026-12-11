@@ -40,6 +40,8 @@ import {
   type CompletionResult,
 } from "@codemirror/autocomplete";
 import { COMMANDS, ENVIRONMENTS } from "@/lib/tex/catalog";
+import type { Speller } from "@/lib/spell/client";
+import { respell, spellcheck, type SpellMenu } from "./spell-extension";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { tags as t } from "@lezer/highlight";
 import { draftField, markClicks, marksField, redline, setDraft, setMarks, suggestModeEffect, type Draft, type Mark } from "./live-extensions";
@@ -68,6 +70,10 @@ export type InkwellHandle = {
   textBetween(from: number, to: number): string;
   length(): number;
   scrollTo(pos: number): void;
+  /** Checks spelling again (after a language change or a new word). */
+  respell(): void;
+  /** Replaces a word as if typed, so Redline turns it into a suggestion when on. */
+  typeOver(from: number, to: number, text: string): void;
 };
 
 /** What the editor can suggest inside \cite{…}, \input{…} and friends. */
@@ -100,6 +106,9 @@ type Props = {
   onLocate?(): void;
   /** The cursor moved to another line. */
   onCursor?(line: number): void;
+  /** The spell checker to use, or null when spelling is off. */
+  getSpeller?(): Speller | null;
+  onSpellMenu?(menu: SpellMenu): void;
 };
 
 // --- Smart assist: commands, environments, labels, citations, files ---------
@@ -362,6 +371,11 @@ const inkTheme = EditorView.theme({
   ".cm-searchMatch-selected": { backgroundColor: "rgb(255 180 80 / 0.8)" },
   ".cm-selectionMatch": { backgroundColor: "rgb(27 46 60 / 0.08)" },
   ".cm-foldPlaceholder": { backgroundColor: "#ecd2d0", border: "none", color: "#4b0000", padding: "0 6px" },
+  ".cm-misspelt": {
+    textDecoration: "underline wavy rgb(180 35 24 / 0.75)",
+    textDecorationSkipInk: "none",
+    textUnderlineOffset: "3px",
+  },
   ".cm-jump-flash": { backgroundColor: "rgb(75 0 0 / 0.12)", transition: "background-color 0.6s" },
   ".cm-mark-error": { backgroundColor: "rgb(180 35 24 / 0.10)", boxShadow: "inset 3px 0 0 #b42318" },
   ".cm-mark-warning": { backgroundColor: "rgb(196 140 20 / 0.10)", boxShadow: "inset 3px 0 0 #c48c14" },
@@ -449,6 +463,10 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       flashField,
       marksField,
       redline(),
+      spellcheck(
+        () => callbacks.current.getSpeller?.() ?? null,
+        (m) => callbacks.current.onSpellMenu?.(m),
+      ),
       markClicks((id) => callbacks.current.onMarkClick?.(id)),
       inkTheme,
       EditorState.readOnly.of(Boolean(props.readOnly)),
@@ -547,6 +565,15 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       if (!v) return null;
       const { from, to } = v.state.selection.main;
       return { from, to, text: v.state.sliceDoc(from, to), line: v.state.doc.lineAt(from).number };
+    },
+    respell() {
+      view.current?.dispatch({ effects: respell.of(null) });
+    },
+    typeOver(from: number, to: number, text: string) {
+      const v = view.current;
+      if (!v || from > v.state.doc.length) return;
+      v.dispatch({ changes: { from, to: Math.min(to, v.state.doc.length), insert: text }, userEvent: "input.type", selection: { anchor: from + text.length } });
+      v.focus();
     },
     replaceRange(from: number, to: number, insert: string) {
       const v = view.current;

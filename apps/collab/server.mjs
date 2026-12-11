@@ -82,7 +82,7 @@ function closeAll(document, filter, reason) {
  *  forbidden the last typist lost edit rights: their connections are closed
  *  stale/gone the shared state was rebuilt or the file deleted: everyone reloads
  */
-async function storeFile(name, document) {
+async function storeFile(name, document, { force = false } = {}) {
   const m = meta.get(name);
   if (!m) return { ok: true };
   return serial(name, async () => {
@@ -94,7 +94,7 @@ async function storeFile(name, document) {
         return { ok: false, reason: "too_large" };
       }
       const state = Y.encodeStateAsUpdate(document);
-      if (text === m.storedText && m.storedStateLength === state.length) return { ok: true, version: m.version };
+      if (!force && text === m.storedText && m.storedStateLength === state.length) return { ok: true, version: m.version };
       const writer = m.lastWriter ?? m.anyWriter ?? "00000000-0000-0000-0000-000000000000";
       const res = await db.store({
         file: m.file,
@@ -119,6 +119,7 @@ async function storeFile(name, document) {
         m.storedText = res.content;
         m.storedStateLength = -1;
         m.baseState = Y.encodeStateAsUpdate(document);
+        force = false;
         continue;
       }
       if (res.status === "forbidden") {
@@ -265,9 +266,14 @@ const server = new Server({
     }
   },
 
-  async connected({ documentName, context }) {
+  async connected({ documentName, context, connection }) {
     const m = meta.get(documentName);
-    if (m && WRITERS.has(context.role)) m.anyWriter = context.user;
+    if (!m) return;
+    if (WRITERS.has(context.role)) m.anyWriter = context.user;
+    // Someone may have restored or replaced the file while this document sat
+    // in memory: check now, so the newcomer never starts from old text.
+    const document = connection.document;
+    void storeFile(documentName, document, { force: true }).catch((e) => log("refresh failed", e.message));
   },
 
   async onChange({ documentName, context, transactionOrigin }) {
@@ -312,7 +318,7 @@ const server = new Server({
       return;
     }
     if (msg?.t === "flush" && Number.isInteger(msg.id)) {
-      const res = meta.has(documentName) ? await storeFile(documentName, document) : { ok: true };
+      const res = meta.has(documentName) ? await storeFile(documentName, document, { force: true }) : { ok: true };
       connection.sendStateless(JSON.stringify({ t: "flushed", id: msg.id, ok: res.ok, version: res.version ?? null, reason: res.reason ?? null }));
     }
   },

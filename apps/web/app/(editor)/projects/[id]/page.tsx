@@ -5,6 +5,7 @@ import { Workspace } from "@/components/editor/workspace";
 import { requireUser } from "@/lib/auth";
 import { getProject, getRole, listFiles, textContents } from "@/lib/data/project-files";
 import { extensionOf } from "@/lib/files/kinds";
+import { collabConfig } from "@/lib/env";
 import { uuidSchema } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "Editor" };
@@ -18,7 +19,11 @@ export default async function EditorPage({ params }: PageProps<"/projects/[id]">
   const project = await getProject(supabase, projectId.data);
   if (!project || project.deletedAt) notFound();
 
-  const [files, role] = await Promise.all([listFiles(supabase, project.id), getRole(supabase, project.id, user.id)]);
+  const [files, role, profile] = await Promise.all([
+    listFiles(supabase, project.id),
+    getRole(supabase, project.id, user.id),
+    supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
+  ]);
   if (!files) notFound();
 
   // Send the main file and .bib files (for \cite suggestions) with the page;
@@ -39,6 +44,9 @@ export default async function EditorPage({ params }: PageProps<"/projects/[id]">
       texts={Object.fromEntries(texts.map((t) => [t.id, { content: t.content, version: t.version }]))}
       canEdit={effectiveRole === "owner" || effectiveRole === "editor"}
       isOwner={effectiveRole === "owner"}
+      role={effectiveRole}
+      me={{ id: user.id, name: profile.data?.display_name || user.email?.split("@")[0] || "You" }}
+      liveEnabled={collabConfig() !== null}
     />
   );
 }

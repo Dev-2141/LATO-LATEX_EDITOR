@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as act from "@/app/(editor)/projects/[id]/actions";
+import * as live from "@/app/(editor)/projects/[id]/collab-actions";
+import { PairWrite, makeAnchor, resolveAnchor, type Connection, type PeerState } from "@/lib/collab/client";
+import type { Note, Notification, Person, Role, Suggestion } from "@/lib/data/collab";
 import type { FileMeta } from "@/lib/data/project-files";
 import { extensionOf, isImagePath, parentFolders } from "@/lib/files/kinds";
 import { bibKeys } from "@/lib/tex/bib-keys";
@@ -12,6 +16,9 @@ import { buttonStyles, cx } from "../ui";
 import { Binder, type BinderFile, type BinnedItem } from "./binder";
 import { Inkwell, type CompletionData, type InkwellHandle, type LineMark } from "./inkwell";
 import { Lens } from "./lens";
+import { liveExtension, type Draft, type Mark } from "./live-extensions";
+import { NotesPanel, type Composer } from "./notes-panel";
+import { ShareDialog } from "./share-dialog";
 import { TimeRewind } from "./time-rewind";
 
 type Props = {
@@ -22,6 +29,10 @@ type Props = {
   texts: Record<string, { content: string; version: number }>;
   canEdit: boolean;
   isOwner: boolean;
+  role: Role;
+  me: { id: string; name: string };
+  /** Pair-write is configured on this server. */
+  liveEnabled: boolean;
 };
 
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -48,7 +59,11 @@ function b64ToBytes(b64: string) {
 
 const OFFLINE = "You seem to be offline. Your text is kept here; retrying…";
 
-export function Workspace({ nonce, project, files: initialFiles, texts, canEdit, isOwner }: Props) {
+const COLORS = ["bg-[#b42318]", "bg-[#1f6f8b]", "bg-[#2f6b4f]", "bg-[#8a4b0f]", "bg-[#6b3fa0]", "bg-[#a3195b]", "bg-[#3b5bdb]", "bg-[#5c6b00]"];
+const RINGS = ["ring-[#b42318]", "ring-[#1f6f8b]", "ring-[#2f6b4f]", "ring-[#8a4b0f]", "ring-[#6b3fa0]", "ring-[#a3195b]", "ring-[#3b5bdb]", "ring-[#5c6b00]"];
+
+export function Workspace({ nonce, project, files: initialFiles, texts, canEdit, isOwner, role, me, liveEnabled }: Props) {
+  const router = useRouter();
   const editor = useRef<InkwellHandle>(null);
   const docs = useRef(new Map<string, Doc>(Object.entries(texts).map(([id, t]) => [id, { saved: t.content, current: t.content, version: t.version }])));
   const savingRef = useRef(new Map<string, Promise<boolean>>());
@@ -77,6 +92,35 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
   const splitBox = useRef<HTMLDivElement>(null);
   const leftPane = useRef<HTMLDivElement>(null);
 
+  // --- Pair-write, sharing, notes ------------------------------------------------
+  const pw = useRef<PairWrite | null>(null);
+  const liveOn = useRef(liveEnabled);
+  const liveIds = useRef(new Set<string>());
+  const [conn, setConn] = useState<Connection | "off">(liveEnabled ? "connecting" : "off");
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [peers, setPeers] = useState<PeerState[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [opening, setOpening] = useState(liveEnabled);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [notesData, setNotesData] = useState<{ fileId: string; notes: Note[]; suggestions: Suggestion[] } | null>(null);
+  const [notesTick, setNotesTick] = useState(0);
+  const [openedTick, setOpenedTick] = useState(0);
+  const [composer, setComposer] = useState<(Composer & { fileId: string; anchor: { from: string; to: string } }) | null>(null);
+  const [activeMark, setActiveMark] = useState<string | null>(null);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [drifted, setDrifted] = useState<Set<string>>(new Set());
+  const [suggestMode, setSuggestMode] = useState(role === "commenter");
+  const [draftServerId, setDraftServerId] = useState<string | null>(null);
+  const [inbox, setInbox] = useState<Notification[]>([]);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [liveFiles, setLiveFiles] = useState<string[]>([]);
+  const suggestModeRef = useRef(suggestMode);
+  useEffect(() => {
+    suggestModeRef.current = suggestMode;
+  }, [suggestMode]);
+
   const activeIdRef = useRef(activeId);
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -90,6 +134,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
   const save = useCallback(
     async (id: string): Promise<boolean> => {
       if (!canEdit) return true;
+      if (liveIds.current.has(id)) return pw.current ? pw.current.flush(id) : true;
       const pending = savingRef.current.get(id);
       if (pending) await pending;
       const doc = docs.current.get(id);
@@ -140,7 +185,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
   const saveAll = useCallback(async () => {
     for (const t of timers.current.values()) clearTimeout(t);
     timers.current.clear();
-    const ids = [...docs.current.entries()].filter(([, d]) => d.current !== d.saved).map(([id]) => id);
+    const ids = [...docs.current.entries()].filter(([id, d]) => d.current !== d.saved || liveIds.current.has(id)).map(([id]) => id);
     const results = await Promise.all(ids.map((id) => save(id)));
     return results.every(Boolean);
   }, [save]);
@@ -152,6 +197,13 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       const doc = docs.current.get(id);
       if (!doc) return;
       doc.current = text;
+      if (liveIds.current.has(id)) {
+        // Pair-write saves on the server; nothing to schedule here.
+        doc.saved = text;
+        const f = files.find((x) => x.id === id);
+        if (f && extensionOf(f.path) === "bib") setBibTick((n) => n + 1);
+        return;
+      }
       if (states[id] === "conflict") return;
       setState(id, text === doc.saved ? "saved" : "dirty");
       scheduleSave(id);
@@ -199,9 +251,52 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
 
   // --- Opening files ----------------------------------------------------------
 
+  /** Saves the suggestion being typed before the editor switches away from it. */
+  const finishDraft = useRef<() => Promise<void>>(async () => {});
+
+  /** Opens a text file as a live shared document. False if live editing isn't available. */
+  const openLive = useCallback(async (fileId: string) => {
+    const p = pw.current;
+    if (!p || !liveOn.current) return false;
+    try {
+      const doc = await p.open(fileId);
+      const text = doc.text.toString();
+      docs.current.set(fileId, { saved: text, current: text, version: 0 });
+      liveIds.current.add(fileId);
+      setLiveFiles((xs) => (xs.includes(fileId) ? xs : [...xs, fileId]));
+      // A live document always gets a fresh editor state that starts from the shared text.
+      editor.current?.forget(fileId);
+      editor.current?.open(fileId, text, liveExtension(doc.text, doc.provider.awareness!, doc.undo));
+      return true;
+    } catch (e) {
+      setToast(`${e instanceof Error ? e.message : "Couldn't reach live editing."} This file opens without live co-editing for now.`);
+      return false;
+    }
+  }, []);
+
   const openFile = useCallback(
     async (file: { id: string; kind: string }, line?: number) => {
       setMobileTab("source");
+      await finishDraft.current();
+      setComposer(null);
+      if (file.kind === "text" && liveOn.current && pw.current) {
+        const leaving = activeIdRef.current;
+        if (leaving && leaving !== file.id) {
+          const d = docs.current.get(leaving);
+          if (d && d.current !== d.saved) void save(leaving);
+        }
+        setOpening(true);
+        setActiveId(file.id);
+        activeIdRef.current = file.id;
+        const ok = await openLive(file.id);
+        setOpening(false);
+        if (ok) {
+          editor.current?.setSuggestMode(suggestModeRef.current);
+          setOpenedTick((n) => n + 1);
+          if (line) setTimeout(() => editor.current?.jumpTo(line), 0);
+          return;
+        }
+      }
       if (file.kind === "text" && !docs.current.has(file.id)) {
         const loaded = await act.loadFile(file.id);
         if (!loaded) {
@@ -220,16 +315,78 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       activeIdRef.current = file.id;
       if (file.kind === "text") {
         editor.current?.open(file.id, docs.current.get(file.id)!.current);
+        editor.current?.setSuggestMode(suggestModeRef.current);
+        setOpenedTick((n) => n + 1);
         if (line) setTimeout(() => editor.current?.jumpTo(line), 0);
       }
     },
-    [save],
+    [save, openLive],
   );
 
-  // Show the main file once the editor exists.
+  // Show the main file once the editor exists (live when Pair-write is on).
+  const refreshFilesRef = useRef<() => Promise<void>>(async () => {});
+  const loadPeopleRef = useRef<() => Promise<void>>(async () => {});
+  const onClosedRef = useRef<(fileId: string | null, reason: string) => void>(() => {});
   useEffect(() => {
     const first = initialFiles.find((f) => f.path === project.mainFile);
-    if (first) editor.current?.open(first.id, docs.current.get(first.id)?.current ?? "");
+    const openClassic = () => {
+      if (first) {
+        editor.current?.open(first.id, docs.current.get(first.id)?.current ?? "");
+        editor.current?.setSuggestMode(suggestModeRef.current);
+        setOpenedTick((n) => n + 1);
+      }
+      setOpening(false);
+    };
+    if (!liveEnabled) {
+      openClassic();
+      return;
+    }
+    const p = new PairWrite(
+      project.id,
+      me.id,
+      async (file) => {
+        const r = await live.collabTicket({ projectId: project.id, file }).catch(() => ({ ok: false as const, error: "Offline." }));
+        return r.ok ? r : { error: r.error };
+      },
+      {
+        onConnection: setConn,
+        onUnsynced: (id, pend) => setPending((s) => (s[id] === pend ? s : { ...s, [id]: pend })),
+        onPresence: setPeers,
+        onPing: (msg) => {
+          if (msg.t === "notes") setNotesTick((n) => n + 1);
+          else if (msg.t === "files") void refreshFilesRef.current();
+          else if (msg.t === "people") void loadPeopleRef.current();
+        },
+        onClosed: (fileId, reason) => onClosedRef.current(fileId, reason),
+      },
+    );
+    pw.current = p;
+    const opened = liveIds.current;
+    let cancelled = false;
+    p.start()
+      .then(async () => {
+        if (cancelled || !first) return;
+        const ok = await openLive(first.id);
+        if (cancelled) return;
+        if (ok) {
+          editor.current?.setSuggestMode(suggestModeRef.current);
+          setOpenedTick((n) => n + 1);
+          setOpening(false);
+        } else openClassic();
+      })
+      .catch(() => {
+        if (cancelled) return;
+        liveOn.current = false;
+        setConn("off");
+        setToast("Live co-editing is unavailable right now, so changes save the usual way.");
+        openClassic();
+      });
+    return () => {
+      cancelled = true;
+      p.destroy();
+      pw.current = null;
+      opened.clear();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -245,7 +402,12 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       const wasActive = activeIdRef.current === file.id;
       setActiveId(file.id);
       activeIdRef.current = file.id;
-      if (file.kind === "text" && content !== null) {
+      if (file.kind === "text" && content !== null && liveIds.current.has(file.id)) {
+        // Live document: the server merges the restored text in for everyone.
+        if (content !== null && version !== null) docs.current.set(file.id, { saved: content, current: content, version: 0 });
+        void pw.current?.flush(file.id);
+        if (!wasActive) void openFile(file);
+      } else if (file.kind === "text" && content !== null) {
         // Same file on screen: replace its text in place, so Ctrl+Z can undo the restore.
         if (wasActive) editor.current?.setText(content);
         else {
@@ -255,9 +417,10 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       }
       setHistoryTick((n) => n + 1);
       setBin(null);
+      pw.current?.ping({ t: "files" });
       setToast(`Restored ${file.path}. The text you replaced is still in its history.`);
     },
-    [setState],
+    [setState, openFile],
   );
 
   const getCurrentText = useCallback((fileId: string) => docs.current.get(fileId)?.current ?? null, []);
@@ -345,6 +508,12 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       setMainFile(res.mainFile);
     }
   }, [project.id]);
+  useEffect(() => {
+    refreshFilesRef.current = refreshFiles;
+  }, [refreshFiles]);
+
+  /** Tells everyone else in the project to reload the file list. */
+  const filesChanged = () => pw.current?.ping({ t: "files" });
 
   const createFile = async (path: string) => {
     const res = await act.createFile({ projectId: project.id, path });
@@ -354,6 +523,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     if (loaded) docs.current.set(res.file.id, { saved: loaded.content, current: loaded.content, version: loaded.version });
     setFiles((fs) => [...fs, res.file]);
     setExtraFolders((xs) => xs.filter((x) => !parentFolders(path).includes(x)));
+    filesChanged();
     await openFile(res.file);
     return null;
   };
@@ -368,6 +538,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     const res = await act.renameFile({ fileId: file.id, path });
     if (!res.ok) return res.error;
     setFiles((fs) => fs.map((f) => (f.id === file.id ? res.file : f)));
+    filesChanged();
     if (file.path === mainFile) setMainFile(path);
     setExtraFolders((xs) => xs.filter((x) => !parentFolders(path).includes(x)));
     return null;
@@ -379,6 +550,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       const res = await act.renameFolder({ projectId: project.id, from, to });
       if (!res.ok) return res.error;
       await refreshFiles();
+      filesChanged();
     }
     setExtraFolders((xs) => xs.map((x) => (x === from ? to : x.startsWith(`${from}/`) ? to + x.slice(from.length) : x)));
     return null;
@@ -391,6 +563,8 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     setFiles((fs) => fs.filter((f) => f.id !== file.id));
     docs.current.delete(file.id);
     editor.current?.forget(file.id);
+    if (liveIds.current.delete(file.id)) void pw.current?.close(file.id, true);
+    filesChanged();
     setBin(null);
     if (activeId === file.id) {
       const main = files.find((f) => f.path === mainFile);
@@ -411,6 +585,8 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       editor.current?.forget(f.id);
     }
     setFiles((fs) => fs.filter((f) => !f.path.startsWith(`${folder}/`)));
+    for (const f of gone) if (liveIds.current.delete(f.id)) void pw.current?.close(f.id, true);
+    filesChanged();
     setBin(null);
     if (gone.some((f) => f.id === activeId)) {
       const main = files.find((f) => f.path === mainFile);
@@ -423,6 +599,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     const res = await act.setMainFile({ projectId: project.id, path });
     if (!res.ok) return res.error;
     setMainFile(path);
+    filesChanged();
     void runBuild();
     return null;
   };
@@ -437,6 +614,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     if (!res.ok) return res.error;
     setFiles((fs) => [...fs, res.file]);
     setBin((b) => (b ? b.filter((x) => x.id !== item.id) : b));
+    filesChanged();
     return null;
   };
 
@@ -462,7 +640,13 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
         for (const r of added) byId.set(r.file.id, r.file);
         return [...byId.values()];
       });
+      if (added.length) filesChanged();
       for (const r of added) {
+        if (r.replaced && liveIds.current.has(r.file.id)) {
+          // The server merges the uploaded text into the live document.
+          void pw.current?.flush(r.file.id);
+          continue;
+        }
         if (r.replaced && docs.current.has(r.file.id)) {
           docs.current.delete(r.file.id);
           editor.current?.forget(r.file.id);
@@ -522,6 +706,259 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     window.addEventListener("pointerup", up);
   };
 
+  // --- People, presence and the server closing a document ----------------------
+
+  const loadPeople = useCallback(async () => {
+    const res = await live.loadSharing(project.id).catch(() => null);
+    if (res?.ok) setPeople(res.people);
+  }, [project.id]);
+  useEffect(() => {
+    loadPeopleRef.current = loadPeople;
+    const t = setTimeout(() => void loadPeople(), 0);
+    return () => clearTimeout(t);
+  }, [loadPeople]);
+
+  useEffect(() => {
+    pw.current?.setWhere(activeId, role === "viewer" ? "view" : suggestMode ? "suggest" : "edit");
+  }, [activeId, suggestMode, role, conn]);
+
+  useEffect(() => {
+    onClosedRef.current = (fileId, reason) => {
+      if (reason === "access changed" || reason === "closed") {
+        setToast("Your access to this project changed. Reloading…");
+        setTimeout(() => window.location.reload(), 1500);
+        return;
+      }
+      if (!fileId) return;
+      if (reason === "too_large") {
+        setToast("This file is over 2 MB, so the latest changes can't be saved. Split it into smaller files.");
+        return;
+      }
+      liveIds.current.delete(fileId);
+      editor.current?.forget(fileId);
+      void pw.current?.close(fileId, true);
+      if (reason === "file deleted") {
+        setToast("Someone moved this file to the bin.");
+        void refreshFiles();
+        if (activeIdRef.current === fileId) {
+          const main = files.find((f) => f.path === mainFile);
+          if (main && main.id !== fileId) void openFile(main);
+        }
+      } else if (activeIdRef.current === fileId) {
+        docs.current.delete(fileId);
+        void openFile({ id: fileId, kind: "text" });
+      }
+    };
+  });
+
+  // --- Margin notes and Redline -------------------------------------------------
+
+  const liveText = (fileId: string | null) => (fileId ? (pw.current?.get(fileId)?.text ?? null) : null);
+
+  const loadNotes = useCallback(
+    async (fileId: string) => {
+      const res = await live.listNotes({ projectId: project.id, fileId }).catch(() => null);
+      if (res && activeIdRef.current === fileId) setNotesData({ fileId, ...res });
+    },
+    [project.id],
+  );
+
+  useEffect(() => {
+    if (!activeId || active?.kind !== "text") return;
+    const t = setTimeout(() => void loadNotes(activeId), 0);
+    return () => clearTimeout(t);
+  }, [activeId, active?.kind, notesTick, loadNotes]);
+
+  const loadInbox = useCallback(async () => {
+    const res = await live.myNotifications(project.id).catch(() => null);
+    if (res) setInbox(res);
+  }, [project.id]);
+  useEffect(() => {
+    const t = setTimeout(() => void loadInbox(), 0);
+    return () => clearTimeout(t);
+  }, [loadInbox, notesTick]);
+
+  // Highlights in the text for open notes and suggestions.
+  useEffect(() => {
+    const ed = editor.current;
+    if (!ed || !activeId) return;
+    if (!notesData || notesData.fileId !== activeId) {
+      ed.setMarks([]);
+      return;
+    }
+    const text = liveText(activeId);
+    const len = ed.length();
+    const out: Mark[] = [];
+    const moved = new Set<string>();
+    for (const n of notesData.notes) {
+      if (n.threadId || !n.anchor || n.resolvedAt || n.deleted) continue;
+      const r = resolveAnchor(text, n.anchor, len);
+      if (r) out.push({ kind: "note", id: n.id, from: r.from, to: r.to, active: activeMark === n.id });
+    }
+    for (const sg of notesData.suggestions) {
+      if (sg.status !== "open" || sg.id === draftServerId) continue;
+      const r = resolveAnchor(text, sg.anchor, len);
+      if (!r) {
+        moved.add(sg.id);
+        continue;
+      }
+      if (ed.textBetween(r.from, r.to) !== sg.original) moved.add(sg.id);
+      out.push({ kind: "suggestion", id: sg.id, from: r.from, to: r.to, insert: sg.replacement, active: activeMark === sg.id });
+    }
+    ed.setMarks(out);
+    const t = setTimeout(() => setDrifted((prev) => (prev.size === moved.size && [...moved].every((x) => prev.has(x)) ? prev : moved)), 0);
+    return () => clearTimeout(t);
+  }, [notesData, activeId, activeMark, draftServerId, openedTick]);
+
+  const notesChanged = (fileId: string) => {
+    void loadNotes(fileId);
+    pw.current?.ping({ t: "notes", f: fileId });
+  };
+
+  const startComment = () => {
+    if (role === "viewer" || !activeId || active?.kind !== "text") return;
+    const sel = editor.current?.selection();
+    if (!sel || sel.from === sel.to) {
+      setNotesOpen(true);
+      setHistoryOpen(false);
+      setNoteError("Select the text you want to comment on, then press + Note.");
+      return;
+    }
+    setNoteError(null);
+    setComposer({ fileId: activeId, anchor: makeAnchor(liveText(activeId), sel.from, sel.to), quote: sel.text.slice(0, 1000), line: sel.line });
+    setNotesOpen(true);
+    setHistoryOpen(false);
+    setMobileTab("pdf");
+  };
+
+  const noteAction = async (fn: () => Promise<{ ok: boolean; error?: string }>, fileId: string | null) => {
+    setNoteBusy(true);
+    setNoteError(null);
+    try {
+      const res = await fn();
+      if (!res.ok) setNoteError(res.error ?? "Something went wrong.");
+      else if (fileId) notesChanged(fileId);
+      return res.ok;
+    } catch {
+      setNoteError("Couldn't reach the server. Try again.");
+      return false;
+    } finally {
+      setNoteBusy(false);
+    }
+  };
+
+  // Typing in suggest mode: each draft is saved (and re-saved) as a suggestion.
+  const draftIds = useRef(new Map<number, string>());
+  const lastDraft = useRef<{ d: Draft; fileId: string } | null>(null);
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftChain = useRef<Promise<void>>(Promise.resolve());
+
+  const saveDraft = useCallback(
+    (d: Draft, fileId: string) => {
+      draftChain.current = draftChain.current.then(async () => {
+        const ed = editor.current;
+        if (!ed || activeIdRef.current !== fileId) return;
+        const original = ed.textBetween(d.from, d.to);
+        const existing = draftIds.current.get(d.key) ?? null;
+        if (original === d.insert) {
+          if (existing) await live.decideSuggestion({ id: existing, status: "withdrawn" }).catch(() => null);
+          draftIds.current.delete(d.key);
+          notesChanged(fileId);
+          return;
+        }
+        const res = await live
+          .saveSuggestion({ id: existing, fileId, anchor: makeAnchor(liveText(fileId), d.from, d.to), original, replacement: d.insert, line: ed.lineAt(d.from) })
+          .catch(() => ({ ok: false as const, error: "Couldn't save your suggestion. Check your connection." }));
+        if (res.ok) {
+          draftIds.current.set(d.key, res.id);
+          if (lastDraft.current?.d.key === d.key) setDraftServerId(res.id);
+          notesChanged(fileId);
+        } else setToast(res.error);
+      });
+      return draftChain.current;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const onDraft = useCallback(
+    (d: Draft | null) => {
+      const prev = lastDraft.current;
+      if (draftTimer.current) clearTimeout(draftTimer.current);
+      if (prev && (!d || d.key !== prev.d.key)) void saveDraft(prev.d, prev.fileId);
+      const fileId = activeIdRef.current;
+      lastDraft.current = d && fileId ? { d, fileId } : null;
+      if (!d) {
+        setDraftServerId(null);
+        return;
+      }
+      if (prev?.d.key !== d.key) setDraftServerId(draftIds.current.get(d.key) ?? null);
+      draftTimer.current = setTimeout(() => fileId && void saveDraft(d, fileId), 700);
+    },
+    [saveDraft],
+  );
+
+  useEffect(() => {
+    finishDraft.current = async () => {
+      if (draftTimer.current) clearTimeout(draftTimer.current);
+      const prev = lastDraft.current;
+      if (prev) await saveDraft(prev.d, prev.fileId);
+      lastDraft.current = null;
+      setDraftServerId(null);
+    };
+  });
+
+  const toggleSuggest = () => {
+    const next = !suggestMode;
+    if (!next) {
+      void finishDraft.current();
+      editor.current?.clearDraft();
+    }
+    setSuggestMode(next);
+    editor.current?.setSuggestMode(next);
+  };
+
+  const decide = async (sg: Suggestion, status: "accepted" | "rejected" | "withdrawn", force = false) => {
+    const fileId = activeIdRef.current;
+    if (!fileId) return;
+    if (status === "accepted") {
+      const ed = editor.current;
+      const r = ed ? resolveAnchor(liveText(fileId), sg.anchor, ed.length()) : null;
+      if (!ed || !r) {
+        setNoteError("The text this suggestion changes is gone. Reject it instead.");
+        return;
+      }
+      if (ed.textBetween(r.from, r.to) !== sg.original && !force) {
+        setDrifted((d) => new Set([...d, sg.id]));
+        return;
+      }
+      ed.replaceRange(r.from, r.to, sg.replacement);
+    }
+    await noteAction(() => live.decideSuggestion({ id: sg.id, status }), fileId);
+  };
+
+  const focusMark = (id: string) => {
+    setActiveMark(id);
+    if (!notesData) return;
+    const text = liveText(notesData.fileId);
+    const n = notesData.notes.find((x) => x.id === id);
+    const sg = notesData.suggestions.find((x) => x.id === id);
+    const a = n?.anchor ?? sg?.anchor;
+    const r = a && editor.current ? resolveAnchor(text, a, editor.current.length()) : null;
+    if (r) editor.current?.scrollTo(r.from);
+    else if (n?.line ?? sg?.line) editor.current?.jumpTo((n?.line ?? sg?.line)!);
+  };
+
+  const openFromInbox = async (n: Notification) => {
+    setInboxOpen(false);
+    void live.markNotificationsRead([n.id]).then(() => loadInbox());
+    const f = n.fileId ? files.find((x) => x.id === n.fileId) : null;
+    if (f) await openFile(f);
+    setNotesOpen(true);
+    setHistoryOpen(false);
+    setMobileTab("pdf");
+  };
+
   // --- Derived ----------------------------------------------------------------
 
   const issues = useMemo(() => (build.kind === "done" ? build.issues : []), [build]);
@@ -571,12 +1008,20 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     else void openFile(target, issue.line);
   };
 
-  const activeState: SaveState = (activeId && states[activeId]) || "saved";
+  const activeIsLive = Boolean(activeId && liveFiles.includes(activeId) && conn !== "off");
+  const activeState: SaveState = activeIsLive ? (activeId && pending[activeId] ? "saving" : "saved") : (activeId && states[activeId]) || "saved";
+  const liveLabel =
+    conn === "connected" ? (activeState === "saving" ? "Syncing…" : "Live · all changes saved") : conn === "connecting" ? "Reconnecting… your typing is kept" : "Offline · changes kept on this device";
   const dirty = useMemo(
     () => new Set(Object.entries(states).filter(([, st]) => st !== "saved").map(([id]) => id)),
     [states],
   );
   const otherUnsaved = [...dirty].filter((id) => id !== activeId).length;
+  const openNoteCount =
+    notesData && notesData.fileId === activeId
+      ? notesData.notes.filter((n) => !n.threadId && !n.resolvedAt && !n.deleted).length + notesData.suggestions.filter((x) => x.status === "open").length
+      : 0;
+  const unread = inbox.filter((n) => !n.readAt).length;
 
   const saveLabel: Record<SaveState, string> = {
     saved: "All changes saved",
@@ -592,7 +1037,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
   return (
     <>
       {/* Top bar */}
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-white/50 bg-paper/60 px-3 backdrop-blur-xl sm:px-4">
+      <header className="relative z-20 flex h-14 shrink-0 items-center gap-3 border-b border-white/50 bg-paper/60 px-3 backdrop-blur-xl sm:px-4">
         <Link href="/projects" className="flex items-center gap-2 rounded-lg p-1 hover:bg-line/50" aria-label="Back to projects">
           <LogoMark className="h-7 w-7" />
         </Link>
@@ -622,14 +1067,101 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
               )}
             />
             <span className="truncate">
-              {canEdit ? saveLabel[activeState] : "Read only"}
+              {activeIsLive && canEdit ? liveLabel : canEdit ? saveLabel[activeState] : role === "commenter" ? "Suggesting and notes only" : "Read only"}
               {otherUnsaved ? ` (+${otherUnsaved} other file${otherUnsaved === 1 ? "" : "s"} saving)` : ""} ·{" "}
               {active?.path ?? "no file open"}
             </span>
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <label className="hidden items-center gap-2 text-xs text-muted lg:flex">
+          <Presence peers={peers} meId={me.id} files={files} onOpen={(id) => {
+            const f = files.find((x) => x.id === id);
+            if (f) void openFile(f);
+          }} />
+          {role === "editor" || role === "owner" ? (
+            <button
+              type="button"
+              onClick={toggleSuggest}
+              aria-pressed={suggestMode}
+              title="Suggest mode: your typing becomes suggestions others can accept or reject"
+              className={cx(buttonStyles.ghost, "hidden px-3 py-2 sm:inline-flex", suggestMode && "border-[#2f8c50]/50 bg-[#e6f4ea] text-[#1f6b3a]")}
+            >
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <path d="M4 15.5 13.8 5.7a1.6 1.6 0 0 1 2.3 2.3L6.3 17.8 3 18.5l1-3Z" strokeLinejoin="round" />
+              </svg>
+              <span className="hidden lg:inline">{suggestMode ? "Suggesting" : "Suggest"}</span>
+            </button>
+          ) : role === "commenter" ? (
+            <span className="hidden rounded-full bg-[#e6f4ea] px-2.5 py-1 text-xs font-semibold text-[#1f6b3a] sm:inline">Suggesting</span>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setNotesOpen((o) => !o);
+              setHistoryOpen(false);
+              setMobileTab("pdf");
+            }}
+            aria-pressed={notesOpen}
+            title="Margin notes and suggestions"
+            className={cx(buttonStyles.ghost, "relative px-3 py-2", notesOpen && "border-accent/40 bg-accent-wash/70 text-accent")}
+          >
+            <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M4 4.5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z" strokeLinejoin="round" />
+            </svg>
+            <span className="hidden sm:inline">Notes</span>
+            {openNoteCount ? (
+              <span className="rounded-full bg-[#d69614] px-1.5 text-[10px] font-bold leading-4 text-white">{openNoteCount}</span>
+            ) : null}
+          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setInboxOpen((o) => !o)}
+              aria-expanded={inboxOpen}
+              aria-label={`Mentions and replies${unread ? ` (${unread} new)` : ""}`}
+              title="Mentions and replies"
+              className="relative rounded-lg p-2 text-ink-soft hover:bg-line/50"
+            >
+              <svg viewBox="0 0 20 20" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v2.8L4 13h12l-1.5-2.7V7.5A4.5 4.5 0 0 0 10 3ZM8.3 15.5a1.8 1.8 0 0 0 3.4 0" strokeLinejoin="round" />
+              </svg>
+              {unread ? <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-accent" aria-hidden="true" /> : null}
+            </button>
+            {inboxOpen ? (
+              <div className="absolute right-0 top-full z-30 mt-2 w-80 overflow-hidden rounded-2xl border border-line bg-paper shadow-xl shadow-ink/15">
+                <p className="border-b border-line/70 px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted">Mentions and replies</p>
+                {inbox.length === 0 ? (
+                  <p className="px-4 py-4 text-sm text-muted">Nothing yet. When someone @mentions you, it shows up here.</p>
+                ) : (
+                  <ul className="max-h-80 overflow-y-auto">
+                    {inbox.map((n) => (
+                      <li key={n.id}>
+                        <button type="button" onClick={() => void openFromInbox(n)} className={cx("block w-full px-4 py-2.5 text-left text-sm hover:bg-line/40", !n.readAt && "bg-accent-wash/40")}>
+                          <span className="block text-xs text-muted">
+                            <strong className="text-ink">{n.actorName}</strong> {n.kind === "reply" ? "replied" : "mentioned you"}
+                          </span>
+                          <span className="line-clamp-2 block text-ink">{n.excerpt}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            title="People and sharing"
+            className={cx(buttonStyles.ghost, "px-3 py-2")}
+          >
+            <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <circle cx="7.5" cy="7" r="2.8" />
+              <path d="M2.5 16.5c.6-2.8 2.6-4.3 5-4.3s4.4 1.5 5 4.3M13 4.6a2.6 2.6 0 0 1 0 4.9M14.8 12.5c1.4.5 2.4 1.8 2.7 4" strokeLinecap="round" />
+            </svg>
+            <span className="hidden sm:inline">Share</span>
+          </button>
+          <label className="hidden items-center gap-2 text-xs text-muted xl:flex">
             Main file
             <select
               value={mainFile}
@@ -644,7 +1176,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
               ))}
             </select>
           </label>
-          <label className="hidden items-center gap-2 text-xs text-muted md:flex">
+          <label className="hidden items-center gap-2 text-xs text-muted xl:flex">
             Engine
             <select
               value={engine}
@@ -663,6 +1195,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
             type="button"
             onClick={() => {
               setHistoryOpen((o) => !o);
+              setNotesOpen(false);
               setMobileTab("pdf");
             }}
             aria-pressed={historyOpen}
@@ -781,7 +1314,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
             ref={leftPane}
             aria-label="Inkwell editor"
             className={cx(
-              "glass min-w-0 flex-col border-r border-line/70 md:flex md:shrink-0 md:grow-0",
+              "glass relative min-w-0 flex-col border-r border-line/70 md:flex md:shrink-0 md:grow-0",
               mobileTab === "source" ? "flex w-full" : "hidden",
             )}
           >
@@ -789,14 +1322,26 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
               <Inkwell
                 ref={editor}
                 nonce={nonce}
-                readOnly={!canEdit}
+                readOnly={role === "viewer"}
                 marks={marks}
                 completions={completions}
                 onChange={onChange}
                 onSave={() => activeId && void save(activeId)}
                 onBuild={() => void runBuild()}
+                onDraft={onDraft}
+                onMarkClick={(id) => {
+                  setActiveMark(id);
+                  setNotesOpen(true);
+                  setHistoryOpen(false);
+                }}
+                onComment={startComment}
               />
             </div>
+            {opening && active?.kind !== "binary" ? (
+              <p className="pointer-events-none absolute left-1/2 top-6 -translate-x-1/2 rounded-full bg-ink-soft/90 px-3 py-1 text-xs font-medium text-paper shadow" role="status">
+                Opening live document…
+              </p>
+            ) : null}
             {active?.kind === "binary" ? <BinaryPreview projectId={project.id} file={active} /> : null}
             <IssuesPanel
               build={build}
@@ -820,10 +1365,10 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           />
 
           <section
-            aria-label={historyOpen ? "Time Rewind" : "Lens PDF preview"}
+            aria-label={historyOpen ? "Time Rewind" : notesOpen ? "Margin notes" : "Lens PDF preview"}
             className={cx("min-w-0 flex-1 flex-col md:flex", mobileTab === "pdf" ? "flex" : "hidden")}
           >
-            <div className={cx("min-h-0 flex-1 flex-col", historyOpen ? "hidden" : "flex")}>
+            <div className={cx("min-h-0 flex-1 flex-col", historyOpen || notesOpen ? "hidden" : "flex")}>
               <Lens pdf={pdf} fileName={`${project.name.replace(/[^\w.-]+/g, "_").slice(0, 60) || "lato"}.pdf`} building={build.kind === "building"} />
             </div>
             {historyOpen ? (
@@ -842,10 +1387,90 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
                 />
               </div>
             ) : null}
+            {notesOpen && !historyOpen ? (
+              <div className="glass min-h-0 flex-1">
+                <NotesPanel
+                  fileLabel={active?.path ?? null}
+                  notes={notesData?.fileId === activeId ? notesData.notes : []}
+                  suggestions={notesData?.fileId === activeId ? notesData.suggestions : []}
+                  people={people}
+                  me={{ id: me.id, role }}
+                  composer={composer && composer.fileId === activeId ? composer : null}
+                  activeId={activeMark}
+                  drifted={drifted}
+                  draftId={draftServerId}
+                  busy={noteBusy}
+                  error={noteError}
+                  onFocus={focusMark}
+                  onStartComment={startComment}
+                  onCancelComposer={() => setComposer(null)}
+                  onAdd={async (body, mentions) => {
+                    const c = composer;
+                    if (!c) return false;
+                    const ok = await noteAction(
+                      () => live.addNote({ fileId: c.fileId, body, anchor: c.anchor, quote: c.quote, line: c.line, mentions }),
+                      c.fileId,
+                    );
+                    if (ok) setComposer(null);
+                    return ok;
+                  }}
+                  onReply={(threadId, body, mentions) =>
+                    noteAction(() => live.addNote({ fileId: activeId!, body, threadId, mentions }), activeId)
+                  }
+                  onEdit={(id, body) => noteAction(() => live.editNote({ id, body }), activeId)}
+                  onDelete={(id) => void noteAction(() => live.deleteNote(id), activeId)}
+                  onResolve={(id, resolved) => void noteAction(() => live.resolveNote({ id, resolved }), activeId)}
+                  onDecide={(sg, status, force) => void decide(sg, status, force)}
+                  onClose={() => {
+                    setNotesOpen(false);
+                    setComposer(null);
+                  }}
+                />
+              </div>
+            ) : null}
           </section>
         </div>
       </div>
+      {shareOpen ? (
+        <ShareDialog
+          projectId={project.id}
+          projectName={project.name}
+          onClose={() => setShareOpen(false)}
+          onChanged={() => {
+            void loadPeople();
+            pw.current?.ping({ t: "people" });
+          }}
+          onLeft={() => router.push("/projects")}
+        />
+      ) : null}
     </>
+  );
+}
+
+function Presence({ peers, meId, files, onOpen }: { peers: PeerState[]; meId: string; files: FileMeta[]; onOpen(fileId: string): void }) {
+  // One avatar per person (they may have several tabs open).
+  const byUser = new Map<string, PeerState>();
+  for (const p of peers) if (p.userId !== meId && !byUser.has(p.userId)) byUser.set(p.userId, p);
+  const list = [...byUser.values()];
+  if (list.length === 0) return null;
+  return (
+    <div className="mr-1 hidden items-center -space-x-1.5 md:flex" aria-label={`${list.length} other${list.length === 1 ? "" : "s"} here now`}>
+      {list.slice(0, 5).map((p) => {
+        const file = files.find((f) => f.id === p.fileId);
+        return (
+          <button
+            key={p.userId}
+            type="button"
+            onClick={() => p.fileId && onOpen(p.fileId)}
+            title={`${p.name}${file ? ` · ${p.mode === "suggest" ? "suggesting in" : p.mode === "view" ? "reading" : "in"} ${file.path}` : ""}`}
+            className={cx("flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white ring-2 ring-offset-1 ring-offset-paper", COLORS[p.color], RINGS[p.color])}
+          >
+            {p.name.charAt(0).toUpperCase()}
+          </button>
+        );
+      })}
+      {list.length > 5 ? <span className="pl-2 text-xs text-muted">+{list.length - 5}</span> : null}
+    </div>
   );
 }
 

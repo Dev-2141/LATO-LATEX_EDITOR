@@ -9,6 +9,8 @@ import { updateSession } from "@/lib/supabase/middleware";
 export async function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const isDev = process.env.NODE_ENV === "development";
+  // Pair-write's WebSocket address (scheme, host and port only).
+  const collab = /^wss?:\/\/[A-Za-z0-9.-]+(:\d+)?/.exec(process.env.COLLAB_PUBLIC_URL ?? "")?.[0];
 
   const csp = [
     "default-src 'self'",
@@ -17,7 +19,7 @@ export async function proxy(request: NextRequest) {
     "img-src 'self' data: blob:",
     "font-src 'self'",
     "worker-src 'self'",
-    `connect-src 'self'${isDev ? " ws:" : ""}`,
+    `connect-src 'self'${collab ? ` ${collab}` : ""}${isDev ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

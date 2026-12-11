@@ -1,4 +1,4 @@
-# LATO security notes (Phase 3)
+# LATO security notes (Phase 4)
 
 No software can promise zero vulnerabilities. LATO uses defence in depth:
 each layer assumes the one in front of it has failed.
@@ -105,7 +105,38 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
   that only listens on a local socket inside the container, and refuses to
   run against a Supabase address.
 
+## Sharing and live editing
+- Roles are checked in the database, not only in the app: `private.project_role()`
+  ignores memberships whose access has expired, and every notes, suggestions
+  and sharing function checks the caller's role (and 2-step sign-in when it
+  is on) itself.
+- Invite links carry a random 32-byte token; only its SHA-256 is stored, and
+  the column can't be read through the API. An email invite works only for
+  the account with that email. Invites can't make owners, and accepting one
+  never lowers a role someone already has.
+- Browsers join the live service with a ticket signed by the web app
+  (HMAC-SHA256, 90 seconds) that names the person, project, file and role.
+  The service checks the signature, the expiry and the page's Origin, takes
+  names and colours from the ticket (so nobody can pose as someone else), and
+  rechecks everyone's role every 30 seconds: a removed person is disconnected,
+  a demoted editor reconnects read-only. Commenters and viewers get
+  read-only connections; their typing is refused by the server, not only the
+  screen.
+- The live service has no Supabase service key. It calls three database
+  functions that check a secret whose SHA-256 is stored in
+  `private.app_secrets`; they only load and store live file state, and every
+  store is checked against the file's current generation and the writer's
+  role.
+- Offline copies are kept in the browser's IndexedDB, keyed by person and
+  file. They are wiped whenever someone reaches the sign-in pages.
+- Notes and suggestions are rate limited (30 a minute per person) and capped
+  per file; mentions only reach project members.
+
 ## Known limits, planned for later phases
+- In live editing, each save (about every 1.5 s) is credited in History to
+  the last person who typed in that window, so when several people type at
+  once History can name fewer people than took part. The text itself is
+  exact.
 - Builds from different users share one Forge container one at a time.
   Before opening LATO to the public, run Forge under gVisor
   (`runtime: runsc`) and move to one throwaway container per build (Phase 7).

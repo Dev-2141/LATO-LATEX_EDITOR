@@ -1,8 +1,10 @@
+import { ClearLocalCopies } from "@/components/clear-local-copies";
 import { Logo } from "@/components/logo";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
+      <ClearLocalCopies />
       <aside className="relative hidden overflow-hidden panel-dark text-paper lg:flex lg:flex-col lg:justify-between lg:p-12">
         <Logo onDark />
         <div className="max-w-md space-y-6">

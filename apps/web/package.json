@@ -20,6 +20,7 @@
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@hocuspocus/provider": "4.10.0",
     "@lezer/highlight": "1.2.5",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
@@ -30,6 +31,9 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
+    "y-codemirror.next": "0.3.6",
+    "y-indexeddb": "9.0.12",
+    "yjs": "13.6.33",
     "zod": "4.6.7"
   },
   "devDependencies": {

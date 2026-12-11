@@ -38,16 +38,32 @@ import {
 } from "@codemirror/autocomplete";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { tags as t } from "@lezer/highlight";
+import { draftField, markClicks, marksField, redline, setDraft, setMarks, suggestModeEffect, type Draft, type Mark } from "./live-extensions";
 
 export type InkwellHandle = {
-  /** Shows a document. Each document keeps its own undo history and scroll. */
-  open(docId: string, text: string): void;
+  /**
+   * Shows a document. Each document keeps its own undo history and scroll.
+   * `live` binds it to a shared Pair-write document instead of local history.
+   */
+  open(docId: string, text: string, live?: Extension): void;
   /** Forgets a document's editor state (after a rename, delete or reload). */
   forget(docId: string): void;
   getText(): string;
   setText(text: string): void;
   jumpTo(line: number): void;
   focus(): void;
+  /** Highlights notes and suggestions in the open document. */
+  setMarks(marks: Mark[]): void;
+  setSuggestMode(on: boolean): void;
+  /** Ends the suggestion being typed (it is already saved). */
+  clearDraft(): void;
+  selection(): { from: number; to: number; text: string; line: number } | null;
+  /** Replaces a range directly (accepting a suggestion), even in suggest mode. */
+  replaceRange(from: number, to: number, insert: string): void;
+  lineAt(pos: number): number;
+  textBetween(from: number, to: number): string;
+  length(): number;
+  scrollTo(pos: number): void;
 };
 
 /** What the editor can suggest inside \cite{…}, \input{…} and friends. */
@@ -68,6 +84,9 @@ type Props = {
   onChange(text: string): void;
   onSave(): void;
   onBuild(): void;
+  onDraft?(draft: Draft | null): void;
+  onMarkClick?(id: string): void;
+  onComment?(): void;
 };
 
 // --- Suggestions: citation keys and project file paths ------------------------
@@ -150,14 +169,14 @@ const latexFolding = foldService.of((state, lineStart) => {
 
 // --- Error / warning line highlights -----------------------------------------
 
-const setMarks = StateEffect.define<LineMark[]>();
+const setLineMarks = StateEffect.define<LineMark[]>();
 
-const marksField = StateField.define<DecorationSet>({
+const lineMarksField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(deco, tr) {
     deco = deco.map(tr.changes);
     for (const e of tr.effects) {
-      if (e.is(setMarks)) {
+      if (e.is(setLineMarks)) {
         const builder = new RangeSetBuilder<Decoration>();
         const sorted = [...e.value]
           .filter((m) => m.line >= 1 && m.line <= tr.state.doc.lines && m.level !== "info")
@@ -274,7 +293,6 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       lineNumbers(),
       highlightActiveLineGutter(),
       highlightSpecialChars(),
-      history(),
       foldGutter({ openText: "▾", closedText: "▸" }),
       latexFolding,
       drawSelection(),
@@ -292,22 +310,28 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       highlightSelectionMatches(),
       search({ top: true }),
       EditorView.lineWrapping,
+      lineMarksField,
       marksField,
+      redline(),
+      markClicks((id) => callbacks.current.onMarkClick?.(id)),
       inkTheme,
       EditorState.readOnly.of(Boolean(props.readOnly)),
       keymap.of([
         { key: "Mod-s", preventDefault: true, run: () => (callbacks.current.onSave(), true) },
         { key: "Mod-Enter", preventDefault: true, run: () => (callbacks.current.onBuild(), true) },
+        { key: "Mod-Alt-m", preventDefault: true, run: () => (callbacks.current.onComment?.(), true) },
         ...closeBracketsKeymap,
         ...completionKeymap,
         ...defaultKeymap,
         ...searchKeymap,
-        ...historyKeymap,
         ...foldKeymap,
         indentWithTab,
       ]),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) callbacks.current.onChange(u.state.doc.toString());
+        const before = u.startState.field(draftField, false) ?? null;
+        const after = u.state.field(draftField, false) ?? null;
+        if (before !== after) callbacks.current.onDraft?.(after);
       }),
       EditorView.contentAttributes.of({ "aria-label": "LaTeX source", spellcheck: "false" }),
     ];
@@ -330,19 +354,20 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
   }, []);
 
   useEffect(() => {
-    view.current?.dispatch({ effects: setMarks.of(props.marks) });
+    view.current?.dispatch({ effects: setLineMarks.of(props.marks) });
   }, [props.marks]);
 
   useImperativeHandle(ref, () => ({
-    open(docId: string, text: string) {
+    open(docId: string, text: string, live?: Extension) {
       const v = view.current;
       if (!v) return;
       if (current.current === docId) return;
       if (current.current) states.current.set(current.current, v.state);
       const saved = states.current.get(docId);
-      v.setState(saved ?? EditorState.create({ doc: text, extensions: getExtensions() }));
+      const own = live ?? [history(), keymap.of(historyKeymap)];
+      v.setState(saved ?? EditorState.create({ doc: text, extensions: [getExtensions(), own] }));
       current.current = docId;
-      v.dispatch({ effects: setMarks.of(callbacks.current.marks) });
+      v.dispatch({ effects: setLineMarks.of(callbacks.current.marks) });
     },
     forget(docId: string) {
       states.current.delete(docId);
@@ -363,6 +388,39 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       v.focus();
     },
     focus: () => view.current?.focus(),
+    setMarks(marks: Mark[]) {
+      view.current?.dispatch({ effects: setMarks.of(marks) });
+    },
+    setSuggestMode(on: boolean) {
+      view.current?.dispatch({ effects: [suggestModeEffect.of(on), ...(on ? [] : [setDraft.of(null)])] });
+    },
+    clearDraft() {
+      view.current?.dispatch({ effects: setDraft.of(null) });
+    },
+    selection() {
+      const v = view.current;
+      if (!v) return null;
+      const { from, to } = v.state.selection.main;
+      return { from, to, text: v.state.sliceDoc(from, to), line: v.state.doc.lineAt(from).number };
+    },
+    replaceRange(from: number, to: number, insert: string) {
+      const v = view.current;
+      if (!v) return;
+      const len = v.state.doc.length;
+      v.dispatch({ changes: { from: Math.min(from, len), to: Math.min(to, len), insert } });
+    },
+    lineAt: (pos: number) => {
+      const v = view.current;
+      return v ? v.state.doc.lineAt(Math.min(pos, v.state.doc.length)).number : 1;
+    },
+    textBetween: (from: number, to: number) => view.current?.state.sliceDoc(from, to) ?? "",
+    length: () => view.current?.state.doc.length ?? 0,
+    scrollTo(pos: number) {
+      const v = view.current;
+      if (!v) return;
+      const p = Math.min(pos, v.state.doc.length);
+      v.dispatch({ effects: EditorView.scrollIntoView(p, { y: "center" }) });
+    },
   }));
 
   return <div ref={host} className="h-full min-h-0 overflow-hidden" />;

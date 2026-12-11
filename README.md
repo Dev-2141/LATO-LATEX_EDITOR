@@ -1,8 +1,9 @@
 # LATO
 
-A self-hostable LaTeX studio on Next.js 16 and Supabase. This is **Phase 1
-(Write and build)**: on top of Phase 0's accounts and secure sign-in, every
-project now opens in an editor with a live PDF preview.
+A self-hostable LaTeX studio on Next.js 16 and Supabase. This is **Phase 4
+(Collaboration)**: accounts and secure sign-in, an editor with a live PDF
+preview, files and templates, full history and backups, and now sharing,
+live co-editing, notes and suggestions.
 
 ```
 LATO/
@@ -31,6 +32,19 @@ LATO/
 > `middleware.ts` is replaced by `apps/web/proxy.ts`; the helper it needed,
 > `lib/supabase/middleware.ts`, is now filled in. Delete the old root
 > `middleware.ts` if it is still there: Next.js refuses to start with both.
+
+## What Phase 4 adds
+
+| Area | What works |
+| --- | --- |
+| Sharing | Four roles: owner, editor, commenter, viewer. Invite one person by email (only that account can use the link) or make a link for up to 500 people. Links expire (1 to 90 days); a link can also give access that ends on its own after a set number of days. Change roles, remove people, leave a project, cancel a link (people who joined through an expiring link lose access at once) |
+| Pair-write | Everyone edits the same file at the same time, with named coloured cursors and avatars of who is here. Edits made offline are kept on the device and merge when the connection is back. Changes made outside the live session (restore, upload) merge into what people are typing instead of overwriting it |
+| Margin notes | Select text, add a note, reply, edit, resolve. `@name` mentions a project member and puts it in their inbox (the bell). Notes stay attached to their text as it moves |
+| Redline | Turn on **Suggest** (commenters are always in this mode) and type: the change becomes a suggestion instead of an edit. Editors accept or reject it; the person who made it can withdraw it |
+
+The live service is `apps/collab`. It never holds a Supabase service key: it
+reaches the database only through three functions that check a shared secret
+(see "Set up a new Supabase project", step 3).
 
 ## What Phase 3 adds
 
@@ -109,6 +123,13 @@ Environment variables (server-only, never sent to the browser):
 | `RATE_LIMIT_SECRET` | `openssl rand -hex 32`; store its SHA-256 in the database (below) |
 | `FORGE_URL` | Address of Forge, e.g. `http://127.0.0.1:8080` |
 | `FORGE_SECRET` | `openssl rand -hex 32`; the same value is given to Forge |
+| `COLLAB_TICKET_SECRET` | `openssl rand -hex 32`; the same value is given to the collab service. Leave unset to turn live editing off |
+| `COLLAB_PUBLIC_URL` | Address browsers use for live editing, e.g. `ws://localhost:1234` or `wss://live.example.com` |
+
+The collab service (`docker compose up -d collab`, or `cd apps/collab && npm ci && node server.mjs`) also needs
+`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `COLLAB_TICKET_SECRET`,
+`COLLAB_DB_SECRET` (`openssl rand -hex 32`, only the collab service has it) and
+`COLLAB_ALLOWED_ORIGINS` (your `SITE_URL`).
 
 ## Set up a new Supabase project
 
@@ -119,11 +140,17 @@ Environment variables (server-only, never sent to the browser):
    values ('rate_limit', encode(extensions.digest('<RATE_LIMIT_SECRET>', 'sha256'), 'hex'))
    on conflict (name) do update set sha256 = excluded.sha256;
    ```
-3. Authentication > URL Configuration: set **Site URL** to your `SITE_URL` and add
+3. Register the collab service's database secret the same way:
+   ```sql
+   insert into private.app_secrets (name, sha256)
+   values ('collab', encode(extensions.digest('<COLLAB_DB_SECRET>', 'sha256'), 'hex'))
+   on conflict (name) do update set sha256 = excluded.sha256;
+   ```
+4. Authentication > URL Configuration: set **Site URL** to your `SITE_URL` and add
    `<SITE_URL>/auth/confirm` to **Redirect URLs**.
-4. Authentication > Providers > Email: keep **Confirm email** on. Set a minimum
+5. Authentication > Providers > Email: keep **Confirm email** on. Set a minimum
    password length of 10.
-5. For real users, add your own SMTP server (Authentication > Emails). The
+6. For real users, add your own SMTP server (Authentication > Emails). The
    built-in sender only delivers to your Supabase team's addresses and a few
    emails an hour.
 
@@ -171,7 +198,14 @@ builds real documents with all three engines and tries 15 hostile ones
 (shell escape, reading `/etc/passwd`, writing outside the folder, endless
 loops, path tricks, forged or replayed requests). All must pass.
 
-Run `supabase/tests/rls_test.sql` and `supabase/tests/files_test.sql` in the
+The collab service: `cd apps/collab && npm test` (tickets, merging). With
+the database, web app and collab service running, `LATO_LIVE=1 npm test`
+also runs five live clients against it: they converge, offline edits sync,
+outside changes merge, forged or stale tickets are refused, and removed
+people are disconnected.
+
+Run `supabase/tests/rls_test.sql`, `supabase/tests/files_test.sql` and
+`supabase/tests/collab_test.sql` in the
 SQL editor: they create throwaway users, prove nobody can read or change
 another person's projects, files, images or history, exercise the bin,
 labels and restores, and roll everything back. Each ends with `ROLLBACK_OK`

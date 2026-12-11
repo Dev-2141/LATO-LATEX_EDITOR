@@ -42,4 +42,23 @@ export function rateLimitSecret(): string | undefined {
   return read("RATE_LIMIT_SECRET");
 }
 
+/**
+ * Pair-write (live co-editing). Both values must be set to turn it on; the
+ * ticket secret is shared with the collab service and never leaves the server.
+ */
+export function collabConfig(): { ticketSecret: string; publicUrl: string } | null {
+  const ticketSecret = read("COLLAB_TICKET_SECRET");
+  const publicUrl = read("COLLAB_PUBLIC_URL");
+  if (!ticketSecret || !publicUrl) return null;
+  if (ticketSecret.length < 32) {
+    console.error("[collab] COLLAB_TICKET_SECRET is too short (32+ characters); live co-editing is off");
+    return null;
+  }
+  if (!/^wss?:\/\/[^\s/]+(\/[^\s]*)?$/.test(publicUrl)) {
+    console.error("[collab] COLLAB_PUBLIC_URL must start with ws:// or wss://; live co-editing is off");
+    return null;
+  }
+  return { ticketSecret, publicUrl: publicUrl.replace(/\/+$/, "") };
+}
+
 export const isProduction = process.env.NODE_ENV === "production";

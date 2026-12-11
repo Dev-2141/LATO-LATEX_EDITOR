@@ -1050,6 +1050,31 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     };
   }, [spellLang, spellMine]);
 
+  // Visual mode (beta), remembered on this device.
+  const [visual, setVisual] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        if (localStorage.getItem("lato-visual") === "1") setVisual(true);
+      } catch {
+        /* storage blocked */
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    editor.current?.setVisual(visual);
+  }, [visual, openedTick]);
+  const toggleVisual = () => {
+    const next = !visual;
+    setVisual(next);
+    try {
+      localStorage.setItem("lato-visual", next ? "1" : "0");
+    } catch {
+      /* storage blocked */
+    }
+  };
+
   const getSpeller = useCallback(() => speller.current, []);
   const suggestWords = useCallback(async (word: string) => (speller.current ? speller.current.suggest(word) : []), []);
   const closeSpellMenu = useCallback(() => setSpellMenu(null), []);
@@ -1558,6 +1583,18 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
             <div className={cx("flex h-9 shrink-0 items-center gap-2 border-b border-line/70 px-3 text-xs text-muted", active?.kind === "binary" && "hidden")}>
               <span className="truncate font-mono">{active?.path}</span>
               <div className="ml-auto flex items-center gap-3">
+                <button
+                  type="button"
+                  aria-pressed={visual}
+                  onClick={toggleVisual}
+                  title="Visual mode shows headings, bold text and lists as they'll look, and hides the preamble. The text stays LaTeX."
+                  className={cx(
+                    "flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs",
+                    visual ? "border-ink-soft bg-ink-soft text-paper" : "border-line-strong bg-surface/80 text-ink hover:bg-surface",
+                  )}
+                >
+                  Visual <span className={cx("rounded px-1 text-[10px] font-semibold uppercase", visual ? "bg-paper/20" : "bg-line/70")}>beta</span>
+                </button>
                 <label className="flex items-center gap-1.5">
                   <span>Spelling</span>
                   <select

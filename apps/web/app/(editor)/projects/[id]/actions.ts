@@ -62,7 +62,8 @@ export async function loadFile(fileId: string) {
 export async function projectTexts(projectId: string) {
   const parsed = id.safeParse(projectId);
   if (!parsed.success) return null;
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
+  if (!(await allowAttempt([{ key: `texts:user:${user.id}`, max: 120, windowSeconds: 600 }]))) return null;
   const rows = await files.textContents(supabase, parsed.data);
   if (!rows) return null;
   const out: { id: string; path: string; content: string }[] = [];

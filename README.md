@@ -1,9 +1,10 @@
 # LATO
 
-A self-hostable LaTeX studio on Next.js 16 and Supabase. This is **Phase 4
-(Collaboration)**: accounts and secure sign-in, an editor with a live PDF
-preview, files and templates, full history and backups, and now sharing,
-live co-editing, notes and suggestions.
+A self-hostable LaTeX studio on Next.js 16 and Supabase. This is **Phase 5
+(Smart editing)**: accounts and secure sign-in, an editor with a live PDF
+preview, files and templates, full history and backups, sharing and live
+co-editing, and now autocomplete, source-to-PDF jumps, an outline, word
+count, spell checking and a visual mode.
 
 ```
 LATO/
@@ -32,6 +33,19 @@ LATO/
 > `middleware.ts` is replaced by `apps/web/proxy.ts`; the helper it needed,
 > `lib/supabase/middleware.ts`, is now filled in. Delete the old root
 > `middleware.ts` if it is still there: Next.js refuses to start with both.
+
+## What Phase 5 adds
+
+| Area | What works |
+| --- | --- |
+| Jump-link | Double-click the PDF to go to the line that made it, in whichever file it is. **Locate** (or Ctrl + Alt + J) shows the cursor's line in the PDF. Uses the SyncTeX data from each build |
+| Smart assist | Suggestions as you type: 228 commands (with fields you fill in and Tab through), 36 environments with full templates (a figure with caption and label, a table, align, lists, slides…), `\ref`/`\eqref`/`\cref` labels from every file, the project's own `\newcommand`s, and `\end{` closing the open environment. Citations and file names as before |
+| Outline | The document's headings in reading order across `\input`/`\include`d files; click to jump; the current section is highlighted |
+| Word count | Running text, headings, captions and footnotes counted separately, maths counted, and words per section |
+| Spelling | English (US and UK), Spanish and Dutch. Only prose is checked, not commands, maths, labels or code. Right-click for suggestions or to add a word to your own dictionary (kept in your account, listed in Settings). The owner sets the project's language; anyone can turn it off for themselves |
+| Visual mode (beta) | Headings, bold and italic, numbered and bulleted lists look like the page, the preamble folds away, and labels, references and maths become small chips. The text stays LaTeX: whatever the cursor touches shows its source |
+
+French and Portuguese dictionaries were tried and left out: they take 4 to over 60 seconds and hundreds of MB to load in a browser.
 
 ## What Phase 4 adds
 
@@ -192,7 +206,7 @@ real, decrypt with `age -d -i lato.key lato-….tar.age | tar -x`, then load
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-Forge has its own checks. `node --test apps/forge/test/` covers path
+Forge has its own checks. `node --test apps/forge/test/paths.test.mjs` covers path
 handling; with Forge running, `FORGE_SECRET=… node apps/forge/test/attack.mjs`
 builds real documents with all three engines and tries 15 hostile ones
 (shell escape, reading `/etc/passwd`, writing outside the folder, endless
@@ -204,8 +218,13 @@ also runs five live clients against it: they converge, offline edits sync,
 outside changes merge, forged or stale tickets are refused, and removed
 people are disconnected.
 
-Run `supabase/tests/rls_test.sql`, `supabase/tests/files_test.sql` and
-`supabase/tests/collab_test.sql` in the
+Jump-link accuracy: with Forge running,
+`FORGE_SECRET=… node --experimental-strip-types apps/web/tests/jumplink-proof.mts pdflatex`
+builds a three-chapter document and checks every word of the PDF against the
+line it came from, both ways (needs `pdftotext`).
+
+Run `supabase/tests/rls_test.sql`, `supabase/tests/files_test.sql`,
+`supabase/tests/collab_test.sql` and `supabase/tests/spelling_test.sql` in the
 SQL editor: they create throwaway users, prove nobody can read or change
 another person's projects, files, images or history, exercise the bin,
 labels and restores, and roll everything back. Each ends with `ROLLBACK_OK`

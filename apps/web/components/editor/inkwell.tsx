@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { EditorState, StateEffect, StateField, RangeSetBuilder, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField, RangeSetBuilder, type Extension } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -42,6 +42,7 @@ import {
 import { COMMANDS, ENVIRONMENTS } from "@/lib/tex/catalog";
 import type { Speller } from "@/lib/spell/client";
 import { respell, spellcheck, type SpellMenu } from "./spell-extension";
+import { visualMode } from "./visual-mode";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { tags as t } from "@lezer/highlight";
 import { draftField, markClicks, marksField, redline, setDraft, setMarks, suggestModeEffect, type Draft, type Mark } from "./live-extensions";
@@ -74,6 +75,8 @@ export type InkwellHandle = {
   respell(): void;
   /** Replaces a word as if typed, so Redline turns it into a suggestion when on. */
   typeOver(from: number, to: number, text: string): void;
+  /** Visual mode (beta): the source shown more like the page. */
+  setVisual(on: boolean): void;
 };
 
 /** What the editor can suggest inside \cite{…}, \input{…} and friends. */
@@ -434,6 +437,7 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
     callbacks.current = props;
   });
 
+  const visual = useRef({ on: false, compartment: new Compartment() });
   const extensions = useRef<Extension[] | null>(null);
   const getExtensions = () => {
     if (extensions.current) return extensions.current;
@@ -469,6 +473,7 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       ),
       markClicks((id) => callbacks.current.onMarkClick?.(id)),
       inkTheme,
+      visual.current.compartment.of([]),
       EditorState.readOnly.of(Boolean(props.readOnly)),
       keymap.of([
         { key: "Mod-s", preventDefault: true, run: () => (callbacks.current.onSave(), true) },
@@ -527,7 +532,9 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       const own = live ?? [history(), keymap.of(historyKeymap)];
       v.setState(saved ?? EditorState.create({ doc: text, extensions: [getExtensions(), own] }));
       current.current = docId;
-      v.dispatch({ effects: setLineMarks.of(callbacks.current.marks) });
+      v.dispatch({
+        effects: [setLineMarks.of(callbacks.current.marks), visual.current.compartment.reconfigure(visual.current.on ? visualMode() : [])],
+      });
     },
     forget(docId: string) {
       states.current.delete(docId);
@@ -565,6 +572,10 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       if (!v) return null;
       const { from, to } = v.state.selection.main;
       return { from, to, text: v.state.sliceDoc(from, to), line: v.state.doc.lineAt(from).number };
+    },
+    setVisual(on: boolean) {
+      visual.current.on = on;
+      view.current?.dispatch({ effects: visual.current.compartment.reconfigure(on ? visualMode() : []) });
     },
     respell() {
       view.current?.dispatch({ effects: respell.of(null) });

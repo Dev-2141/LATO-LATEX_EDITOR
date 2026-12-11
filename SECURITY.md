@@ -1,4 +1,4 @@
-# LATO security notes (Phase 4)
+# LATO security notes (Phase 5)
 
 No software can promise zero vulnerabilities. LATO uses defence in depth:
 each layer assumes the one in front of it has failed.
@@ -131,6 +131,21 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
   file. They are wiped whenever someone reaches the sign-in pages.
 - Notes and suggestions are rate limited (30 a minute per person) and capped
   per file; mentions only reach project members.
+
+## Smart editing
+- Personal dictionaries are rows in `user_words`, readable and removable only
+  by their owner (Row Level Security, 2-step sign-in when enrolled), capped at
+  5,000 words, limited to letters, apostrophes and hyphens, and included in
+  the data export. Adding words is rate limited.
+- Spell checking runs in a Web Worker loaded from the app's own origin
+  (`worker-src 'self'`); dictionaries are static files served by the app, so
+  no text ever leaves for a third-party service.
+- Only the project owner can change the project's spelling language (the
+  database enforces it; editors' attempts change nothing).
+- Jump-link data comes back from Forge with the PDF, gzipped and capped at
+  30 MB, and is unpacked in the browser only when used.
+- Everything shown from the source (outline titles, labels, suggestions,
+  visual mode) is inserted as text, never as HTML.
 
 ## Known limits, planned for later phases
 - In live editing, each save (about every 1.5 s) is credited in History to

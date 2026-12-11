@@ -16,7 +16,7 @@ export default async function StudioLayout({ children }: { children: React.React
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 border-b border-line bg-paper/90 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-white/50 bg-paper/60 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-5">
           <Logo href="/projects" />
           <NavLinks />
@@ -25,7 +25,7 @@ export default async function StudioLayout({ children }: { children: React.React
               href="/settings"
               className="hidden items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm hover:bg-line/60 sm:flex"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-sm font-semibold text-paper">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-linear-to-br from-accent-strong to-ink-soft text-sm font-semibold text-paper">
                 {initial}
               </span>
               <span className="max-w-[12rem] truncate font-medium">{name}</span>

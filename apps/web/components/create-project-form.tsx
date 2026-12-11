@@ -28,14 +28,14 @@ export function CreateProjectForm() {
           defaultValue={state.success ? "" : state.values?.name}
           aria-invalid={state.fieldErrors?.name ? true : undefined}
           aria-describedby={state.fieldErrors?.name ? "project-name-error" : undefined}
-          className="block w-full flex-1 rounded-lg border border-line-strong bg-surface px-3.5 py-2.5 text-[15px] shadow-sm focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+          className="block w-full flex-1 rounded-xl border border-line-strong bg-surface/90 px-3.5 py-2.5 text-[15px] text-ink focus:border-ink-soft focus:outline-none focus:ring-4 focus:ring-ink-soft/10"
         />
         <SubmitButton variant="accent" pendingText="Creating…">
           Create project
         </SubmitButton>
       </div>
       {state.fieldErrors?.name ? (
-        <p id="project-name-error" className="text-xs font-medium text-danger">
+        <p id="project-name-error" className="text-xs font-medium text-accent">
           {state.fieldErrors.name}
         </p>
       ) : null}

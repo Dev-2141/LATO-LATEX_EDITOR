@@ -98,7 +98,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
 
         <Section title="Recent activity" description="Sign-ins and changes on your account. Times in UTC.">
           {activity && activity.length > 0 ? (
-            <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            <ul className="glass divide-y divide-line rounded-2xl border border-white/60 ring-1 ring-line/60">
               {activity.map((a) => (
                 <li key={a.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
                   <div className="min-w-0">

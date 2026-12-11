@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Link didn't work" };
 
 export default function AuthErrorPage() {
   return (
-    <main className="ruled flex min-h-screen items-center justify-center px-5">
+    <main className="flex min-h-screen items-center justify-center px-5">
       <div className="w-full max-w-md space-y-8">
         <Logo />
         <Card>

@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f7f4ee;
-  --color-surface: #ffffff;
-  --color-ink: #161a2e;
-  --color-ink-soft: #2a2f4a;
-  --color-muted: #5b6075;
-  --color-line: #e4dfd5;
-  --color-line-strong: #cfc8ba;
-  --color-accent: #b4441e;
-  --color-accent-strong: #933517;
-  --color-accent-wash: #f6e7df;
+  --color-paper: #f3e3e2;
+  --color-surface: #fdf8f7;
+  --color-ink: #0c0c1e;
+  --color-ink-soft: #1b2e3c;
+  --color-muted: #4b5a67;
+  --color-line: #e6d0ce;
+  --color-line-strong: #cfb5b2;
+  --color-accent: #4b0000;
+  --color-accent-strong: #6e1414;
+  --color-accent-wash: #ecd2d0;
   --color-ok: #2f6b4f;
   --color-ok-wash: #e3f0e8;
   --color-danger: #b42318;
@@ -25,23 +25,65 @@ html {
   color-scheme: light;
 }
 
+/*
+ * Calm background: cream base, a soft blush glow top-left, a faint navy
+ * shade bottom-right. Fixed, so it doesn't shift while scrolling.
+ */
 body {
-  background: var(--color-paper);
+  color: var(--color-ink-soft);
+  background-color: var(--color-paper);
+  background-image:
+    radial-gradient(60rem 40rem at 0% 0%, rgb(236 210 208 / 0.9), transparent 70%),
+    radial-gradient(50rem 40rem at 100% 100%, rgb(27 46 60 / 0.10), transparent 70%),
+    radial-gradient(40rem 30rem at 85% 10%, rgb(75 0 0 / 0.05), transparent 70%);
+  background-attachment: fixed;
+}
+
+/* Film grain over everything: an SVG noise texture, very faint. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.1 0 0 0 0 0.15 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Dark brand panel: navy into black, with a low crimson glow. */
+.panel-dark {
+  background-color: var(--color-ink);
+  background-image:
+    radial-gradient(40rem 30rem at 15% 110%, rgb(75 0 0 / 0.55), transparent 65%),
+    radial-gradient(30rem 25rem at 100% 0%, rgb(243 227 226 / 0.08), transparent 70%),
+    linear-gradient(160deg, var(--color-ink-soft) 0%, var(--color-ink) 75%);
+}
+
+/* Frosted card surface. */
+.glass {
+  background-color: rgb(253 248 247 / 0.72);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+}
+
+h1, h2, h3 {
   color: var(--color-ink);
 }
 
-/* A faint ruled-paper texture for the auth screens. */
-.ruled {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 31px,
-    rgb(22 26 46 / 0.05) 31px,
-    rgb(22 26 46 / 0.05) 32px
-  );
+::selection {
+  background: var(--color-accent-wash);
+  color: var(--color-ink);
 }
 
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -33,12 +33,12 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
           <h1 className="font-display text-4xl font-semibold tracking-tight">Projects</h1>
           <p className="mt-1 text-muted">Each project will hold the files of one document.</p>
         </div>
-        <div className="flex rounded-lg border border-line bg-surface p-1 text-sm" role="tablist">
+        <div className="flex glass rounded-xl border border-white/60 p-1 text-sm ring-1 ring-line/60" role="tablist">
           <Link
             href="/projects"
             role="tab"
             aria-selected={!inBin}
-            className={cx("rounded-md px-3 py-1.5 font-medium", !inBin ? "bg-ink text-paper" : "text-muted hover:text-ink")}
+            className={cx("rounded-lg px-3 py-1.5 font-medium", !inBin ? "bg-ink-soft text-paper" : "text-muted hover:text-ink")}
           >
             Active
           </Link>
@@ -46,7 +46,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
             href="/projects?view=bin"
             role="tab"
             aria-selected={inBin}
-            className={cx("rounded-md px-3 py-1.5 font-medium", inBin ? "bg-ink text-paper" : "text-muted hover:text-ink")}
+            className={cx("rounded-lg px-3 py-1.5 font-medium", inBin ? "bg-ink-soft text-paper" : "text-muted hover:text-ink")}
           >
             Bin{binCount ? ` (${binCount})` : ""}
           </Link>
@@ -58,7 +58,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
       ) : null}
 
       {!inBin ? (
-        <div className="rounded-2xl border border-line bg-surface p-6 shadow-sm">
+        <div className="rounded-3xl p-6 glass border border-white/60 ring-1 ring-line/60 shadow-lg shadow-ink-soft/[0.06]">
           <CreateProjectForm />
         </div>
       ) : (
@@ -79,8 +79,8 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               ? new Date(new Date(p.deleted_at).getTime() + BIN_DAYS * 86_400_000)
               : null;
             return (
-              <li key={p.id} className="flex flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm">
-                <div className="mb-4 flex h-24 items-center justify-center rounded-xl bg-paper font-mono text-xs text-muted">
+              <li key={p.id} className="flex flex-col rounded-3xl p-5 glass border border-white/60 ring-1 ring-line/60 shadow-lg shadow-ink-soft/[0.06] transition-transform duration-300 hover:-translate-y-0.5">
+                <div className="mb-4 flex h-24 items-center justify-center rounded-2xl bg-linear-to-br from-accent-wash via-paper to-line/60 font-mono text-xs text-ink-soft/70">
                   \begin{"{document}"}
                 </div>
                 <h2 className="truncate font-display text-xl font-semibold" title={p.name}>
@@ -127,7 +127,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
 
 function EmptyState({ inBin }: { inBin: boolean }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-line-strong bg-surface/60 px-6 py-16 text-center">
+    <div className="flex flex-col items-center rounded-3xl border border-dashed border-line-strong glass px-6 py-16 text-center">
       <svg viewBox="0 0 80 80" className="h-20 w-20" aria-hidden="true">
         <rect x="16" y="10" width="48" height="60" rx="6" className="fill-surface stroke-line-strong" strokeWidth="2" />
         <path d="M26 26h28M26 34h28M26 42h18" className="stroke-line-strong" strokeWidth="2" strokeLinecap="round" />

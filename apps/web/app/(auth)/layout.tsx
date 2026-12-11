@@ -3,7 +3,7 @@ import { Logo } from "@/components/logo";
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-ink text-paper lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <aside className="relative hidden overflow-hidden panel-dark text-paper lg:flex lg:flex-col lg:justify-between lg:p-12">
         <Logo onDark />
         <div className="max-w-md space-y-6">
           <p className="font-display text-4xl leading-tight">
@@ -27,7 +27,7 @@ Every idea starts on a blank page.
 \end{document}`}
         </pre>
       </aside>
-      <main className="ruled flex items-center justify-center px-5 py-12 sm:px-8">
+      <main className="flex items-center justify-center px-5 py-12 sm:px-8">
         <div className="w-full max-w-md">
           <div className="mb-8 lg:hidden">
             <Logo />

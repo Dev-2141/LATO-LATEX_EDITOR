@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: "#161a2e" };
+export const viewport: Viewport = { themeColor: "#1b2e3c" };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Every page renders per request so it can carry the CSP nonce.

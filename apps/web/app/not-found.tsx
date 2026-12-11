@@ -4,7 +4,7 @@ import { buttonStyles } from "@/components/ui";
 
 export default function NotFound() {
   return (
-    <main className="ruled flex min-h-screen flex-col items-center justify-center gap-8 px-5 text-center">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-8 px-5 text-center">
       <Logo />
       <div>
         <p className="font-mono text-sm text-accent">! Undefined control sequence.</p>

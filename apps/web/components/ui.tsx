@@ -5,13 +5,13 @@ export function cx(...parts: Array<string | false | null | undefined>) {
 }
 
 const buttonBase =
-  "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60";
 
 export const buttonStyles = {
-  primary: cx(buttonBase, "bg-ink text-paper hover:bg-ink-soft"),
-  accent: cx(buttonBase, "bg-accent text-white hover:bg-accent-strong"),
-  ghost: cx(buttonBase, "border border-line-strong bg-surface text-ink hover:bg-paper"),
-  danger: cx(buttonBase, "border border-danger/30 bg-surface text-danger hover:bg-danger-wash"),
+  primary: cx(buttonBase, "bg-linear-to-b from-ink-soft to-ink text-paper shadow-md shadow-ink/20 hover:brightness-125"),
+  accent: cx(buttonBase, "bg-linear-to-b from-accent-strong to-accent text-paper shadow-md shadow-accent/25 hover:brightness-125"),
+  ghost: cx(buttonBase, "border border-line-strong bg-surface/70 text-ink hover:bg-surface"),
+  danger: cx(buttonBase, "border border-accent/25 bg-surface/70 text-accent hover:bg-accent-wash"),
   link: "font-semibold text-accent underline-offset-4 hover:underline",
 };
 
@@ -36,9 +36,9 @@ export function Field({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
         className={cx(
-          "block w-full rounded-lg border bg-surface px-3.5 py-2.5 text-[15px] text-ink shadow-sm placeholder:text-muted/70",
-          "focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/15",
-          error ? "border-danger" : "border-line-strong",
+          "block w-full rounded-xl border bg-surface/90 px-3.5 py-2.5 text-[15px] text-ink shadow-inner shadow-ink/[0.03] placeholder:text-muted/70 transition-colors",
+          "focus:border-ink-soft focus:outline-none focus:ring-4 focus:ring-ink-soft/10",
+          error ? "border-accent/60" : "border-line-strong",
           className,
         )}
         {...input}
@@ -49,7 +49,7 @@ export function Field({
         </p>
       ) : null}
       {error ? (
-        <p id={`${id}-error`} className="text-xs font-medium text-danger">
+        <p id={`${id}-error`} className="text-xs font-medium text-accent">
           {error}
         </p>
       ) : null}
@@ -65,12 +65,12 @@ export function Alert({
   children: ReactNode;
 }) {
   const styles = {
-    info: "border-line-strong bg-paper text-ink",
-    error: "border-danger/30 bg-danger-wash text-danger",
+    info: "border-line-strong bg-paper/70 text-ink",
+    error: "border-accent/20 bg-accent-wash/70 text-accent",
     success: "border-ok/30 bg-ok-wash text-ok",
   }[tone];
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={cx("rounded-lg border px-3.5 py-3 text-sm", styles)}>
+    <div role={tone === "error" ? "alert" : "status"} className={cx("rounded-xl border px-3.5 py-3 text-sm", styles)}>
       {children}
     </div>
   );
@@ -78,7 +78,7 @@ export function Alert({
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <section className={cx("rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8", className)}>
+    <section className={cx("glass rounded-3xl border border-white/60 p-6 shadow-xl shadow-ink-soft/[0.07] ring-1 ring-line/60 sm:p-8", className)}>
       {children}
     </section>
   );

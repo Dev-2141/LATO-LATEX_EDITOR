@@ -25,10 +25,10 @@ export default function Home() {
       </header>
 
       <main className="flex-1">
-        <section className="ruled">
+        <section>
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 lg:grid-cols-[1.2fr_1fr] lg:py-28">
             <div>
-              <p className="mb-5 inline-flex rounded-full border border-line-strong bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-accent">
+              <p className="mb-5 inline-flex glass rounded-full border border-white/60 px-3 py-1 ring-1 ring-line/60 text-xs font-semibold uppercase tracking-[0.14em] text-accent">
                 Self-hosted LaTeX studio
               </p>
               <h1 className="font-display text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
@@ -49,7 +49,7 @@ export default function Home() {
                 </Link>
               </div>
             </div>
-            <div className="rounded-2xl border border-line bg-surface p-6 shadow-xl shadow-ink/5">
+            <div className="rounded-3xl p-6 glass border border-white/60 ring-1 ring-line/60 shadow-2xl shadow-ink-soft/[0.06]">
               <div className="mb-4 flex gap-1.5" aria-hidden="true">
                 <span className="h-3 w-3 rounded-full bg-line-strong" />
                 <span className="h-3 w-3 rounded-full bg-line-strong" />
@@ -72,7 +72,7 @@ leaving only the work.
         <section className="mx-auto max-w-6xl px-5 py-16">
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {PILLARS.map((p) => (
-              <li key={p.name} className="rounded-2xl border border-line bg-surface p-6">
+              <li key={p.name} className="rounded-3xl p-6 glass border border-white/60 ring-1 ring-line/60 shadow-lg shadow-ink-soft/[0.06]">
                 <h2 className="font-display text-2xl font-semibold">{p.name}</h2>
                 <p className="mt-2 text-sm text-muted">{p.text}</p>
               </li>

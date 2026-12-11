@@ -45,6 +45,14 @@ LATO/
 | Spelling | English (US and UK), Spanish and Dutch. Only prose is checked, not commands, maths, labels or code. Right-click for suggestions or to add a word to your own dictionary (kept in your account, listed in Settings). The owner sets the project's language; anyone can turn it off for themselves |
 | Visual mode (beta) | Headings, bold and italic, numbered and bulleted lists look like the page, the preamble folds away, and labels, references and maths become small chips. The text stays LaTeX: whatever the cursor touches shows its source |
 
+### IEEE papers and Quick text (added after Phase 5)
+
+| Area | What works |
+| --- | --- |
+| IEEE templates | Two on the Starter shelf: **IEEE conference paper** and the new **IEEE journal article** (Transactions layout: running heads, author footnotes with membership grades, drop-cap opening, Index Terms, algorithm, appendix, biographies). The journal template's `references.bib` has one example of every kind of reference IEEE uses |
+| Add reference | A form for journal articles, conference papers, books, chapters, theses, websites, standards and patents. It shows the reference exactly as IEEEtran prints it while you type, makes a citation key, refuses keys already in use, appends the BibTeX to a `.bib` file (or creates `references.bib`) and can put `\cite{key}` at the cursor |
+| Quick text | A separate box for plain writing. It shows the LaTeX as you type (special characters escaped; `#` headings, `-` and `1.` lists, `**bold**`, `*italic*`, `` `code` ``, links, quotes, dashes) and inserts it at the cursor as typing, so Redline and live editing treat it like any other edit |
+
 French and Portuguese dictionaries were tried and left out: they take 4 to over 60 seconds and hundreds of MB to load in a browser.
 
 ## What Phase 4 adds
@@ -222,6 +230,11 @@ Jump-link accuracy: with Forge running,
 `FORGE_SECRET=… node --experimental-strip-types apps/web/tests/jumplink-proof.mts pdflatex`
 builds a three-chapter document and checks every word of the PDF against the
 line it came from, both ways (needs `pdftotext`).
+
+IEEE reference accuracy: with Forge running,
+`FORGE_SECRET=… node --experimental-strip-types apps/web/tests/ieee-ref-proof.mts`
+builds 15 references of all eight kinds with the real IEEEtran style and
+compares the printed list with the builder's preview, word for word.
 
 Run `supabase/tests/rls_test.sql`, `supabase/tests/files_test.sql`,
 `supabase/tests/collab_test.sql` and `supabase/tests/spelling_test.sql` in the

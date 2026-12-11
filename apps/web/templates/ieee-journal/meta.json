@@ -1,0 +1,1 @@
+{ "name": "IEEE journal article", "description": "IEEE Transactions layout: two columns, running heads, drop-cap opening, appendix, biographies and IEEE-style references of every kind.", "category": "Papers", "engine": "pdflatex", "main": "main.tex", "order": 4 }

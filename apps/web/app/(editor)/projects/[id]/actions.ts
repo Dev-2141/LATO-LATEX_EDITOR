@@ -181,3 +181,57 @@ export async function setEngine(input: { projectId: string; engine: string }) {
   const { ok } = await files.setEngine(supabase, parsed.data.projectId, parsed.data.engine);
   return { ok };
 }
+
+/**
+ * Adds a reference from the reference builder to the end of a .bib file,
+ * creating the file if it doesn't exist yet. Uses the same version check as
+ * typing, so an edit someone else just saved is never lost: on a clash it
+ * reads the file again and appends to the newer copy.
+ */
+export async function appendToBib(input: { projectId: string; path: string; entry: string }): Promise<
+  Result<{ file: files.FileMeta; content: string; version: number; created: boolean }>
+> {
+  const parsed = z
+    .object({ projectId: id, path: z.string().trim().min(5).max(300), entry: z.string().min(10).max(20_000) })
+    .safeParse(input);
+  if (!parsed.success || !parsed.data.path.toLowerCase().endsWith(".bib") || !parsed.data.entry.trimStart().startsWith("@")) {
+    return fail("That reference couldn't be added.");
+  }
+  const { projectId, path, entry } = parsed.data;
+  const problem = pathProblem(path);
+  if (problem) return fail(problem);
+  const { supabase, user } = await requireUser();
+  if (!(await mutationAllowed(user.id))) return fail("Slow down a little, then try again.");
+
+  let lastVersion = -1;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const list = await files.listFiles(supabase, projectId);
+    if (!list) return fail("Project not found.");
+    const meta = list.find((f) => f.path === path);
+    if (!meta) {
+      const content = `% References for this project, in BibTeX form.\n\n${entry}`;
+      const { file, error } = await files.createText(supabase, projectId, path, content);
+      if (!file) {
+        if (error?.code === "23505") continue; // created by someone else a moment ago
+        return fail(friendlyDbError(error, "Couldn't create the references file."));
+      }
+      return { ok: true, file, content, version: file.version, created: true };
+    }
+    if (meta.kind !== "text") return fail("That file isn't a text file.");
+    const current = await files.loadText(supabase, meta.id);
+    if (!current) return fail("Couldn't open the references file.");
+    const sep = current.content === "" || current.content.endsWith("\n\n") ? "" : current.content.endsWith("\n") ? "\n" : "\n\n";
+    const content = current.content + sep + entry;
+    if (new TextEncoder().encode(content).length > MAX_TEXT_BYTES) return fail("The references file is full (2 MB limit).");
+    const { version, error } = await files.saveText(supabase, meta.id, content, current.version);
+    if (error) return fail(error.code === "42501" ? "You can't edit this project." : "Couldn't save the reference.");
+    if (version === null) {
+      // Same version twice and still refused: not a clash, the user can't write here.
+      if (lastVersion === current.version) return fail("You can't edit this project.");
+      lastVersion = current.version;
+      continue;
+    }
+    return { ok: true, file: { ...meta, version, size: new TextEncoder().encode(content).length }, content, version, created: false };
+  }
+  return fail("The references file is being edited by someone else. Try again in a moment.");
+}

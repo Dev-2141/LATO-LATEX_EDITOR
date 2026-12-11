@@ -24,6 +24,8 @@ import { Lens, type LensSpot } from "./lens";
 import { liveExtension, type Draft, type Mark } from "./live-extensions";
 import { NotesPanel, type Composer } from "./notes-panel";
 import { OutlinePanel, WordCountDialog } from "./outline-panel";
+import { QuickText } from "./quick-text";
+import { ReferenceBuilder } from "./reference-builder";
 import type { SpellMenu as SpellMenuInfo } from "./spell-extension";
 import { SpellMenu } from "./spell-menu";
 import { ShareDialog } from "./share-dialog";
@@ -1179,6 +1181,78 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     setWords(wordCount(mainFile, sourceTexts()));
   };
 
+  // --- Quick text and the reference builder -----------------------------------
+
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickText, setQuickText] = useState("");
+  const [refOpen, setRefOpen] = useState<{ taken: string[] } | null>(null);
+  const canInsertText = (canEdit || role === "commenter") && active?.kind === "text";
+  const canCiteHere = canEdit && active?.kind === "text" && extensionOf(active.path) === "tex";
+
+  /** Puts text at the cursor as if typed, so Redline and Pair-write treat it like typing. */
+  const insertAtCursor = (text: string, block: boolean) => {
+    const sel = editor.current?.selection();
+    if (!sel) return;
+    let insert = text;
+    if (block) {
+      const before = sel.from > 0 ? editor.current!.textBetween(Math.max(0, sel.from - 2), sel.from) : "\n\n";
+      const after = editor.current!.textBetween(sel.to, sel.to + 1);
+      if (!before.endsWith("\n")) insert = `\n\n${insert}`;
+      else if (before !== "\n\n" && sel.from > 1) insert = `\n${insert}`;
+      if (after && after !== "\n") insert = `${insert}\n\n`;
+      else if (after === "\n") insert = `${insert}\n`;
+    }
+    editor.current?.typeOver(sel.from, sel.to, insert);
+  };
+
+  const openReferences = async () => {
+    await loadIndexTexts();
+    const taken = new Set(citeKeys.map((k) => k.key));
+    for (const [path, text] of sourceTexts()) if (extensionOf(path) === "bib") for (const k of bibKeys(text)) taken.add(k.key);
+    setRefOpen({ taken: [...taken] });
+  };
+
+  const addReference = async ({ entry, key, path, cite }: { entry: string; key: string; path: string; cite: boolean }) => {
+    if (!(await saveAll())) return "Some changes haven't saved yet. Try again in a moment.";
+    const res = await act.appendToBib({ projectId: project.id, path, entry });
+    if (!res.ok) return res.error;
+    const { file, content, version, created } = res;
+    setFiles((fs) => (fs.some((f) => f.id === file.id) ? fs.map((f) => (f.id === file.id ? file : f)) : [...fs, file]));
+    indexTexts.current.set(file.id, content);
+    if (liveIds.current.has(file.id)) {
+      // Live document: the live service merges the new entry in for everyone.
+      docs.current.set(file.id, { saved: content, current: content, version: 0 });
+      void pw.current?.flush(file.id);
+    } else {
+      docs.current.set(file.id, { saved: content, current: content, version });
+      setState(file.id, "saved");
+      if (activeIdRef.current === file.id) editor.current?.setText(content);
+      else editor.current?.forget(file.id);
+    }
+    setBibTick((n) => n + 1);
+    pw.current?.ping({ t: "files" });
+    if (cite && activeIdRef.current !== file.id) {
+      // "as shown in~\cite{x}": a tie keeps the number on the same line as the word before it.
+      const sel = editor.current?.selection();
+      const before = sel && sel.from > 0 ? editor.current!.textBetween(sel.from - 1, sel.from) : "";
+      const after = sel ? editor.current!.textBetween(sel.to, sel.to + 1) : "";
+      const tie = /[\p{L}\p{N}.,;:)\]]/u.test(before) ? "~" : "";
+      const gap = /[\p{L}\p{N}]/u.test(after) ? " " : "";
+      insertAtCursor(`${tie}\\cite{${key}}${gap}`, false);
+    }
+    setRefOpen(null);
+    setToast(created ? `Added ${key} to a new ${path}. Add \\bibliography{${path.replace(/\.bib$/, "")}} to your document if it isn't there yet.` : `Added ${key} to ${path}.`);
+    return null;
+  };
+
+  const [needsUrlPackage, setNeedsUrlPackage] = useState(false);
+  const openQuickText = () => {
+    const main = files.find((f) => f.path === mainFile);
+    const text = main ? (docs.current.get(main.id)?.current ?? indexTexts.current.get(main.id) ?? "") : "";
+    setNeedsUrlPackage(!/\\usepackage(\[[^\]]*\])?\{[^}]*\b(url|hyperref|xurl)\b/.test(text));
+    setQuickOpen(true);
+  };
+
   // Citation keys from the project's .bib files, refreshed shortly after edits.
   const [citeKeys, setCiteKeys] = useState<CompletionData["citeKeys"]>([]);
   useEffect(() => {
@@ -1585,6 +1659,24 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
               <div className="ml-auto flex items-center gap-3">
                 <button
                   type="button"
+                  onClick={openQuickText}
+                  title="Write plain text in a separate box and insert it as LaTeX"
+                  className="rounded-md border border-line-strong bg-surface/80 px-2 py-0.5 text-xs text-ink hover:bg-surface"
+                >
+                  Quick text
+                </button>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    onClick={() => void openReferences()}
+                    title="Build an IEEE-style reference and add it to a .bib file"
+                    className="rounded-md border border-line-strong bg-surface/80 px-2 py-0.5 text-xs text-ink hover:bg-surface"
+                  >
+                    Add reference
+                  </button>
+                ) : null}
+                <button
+                  type="button"
                   aria-pressed={visual}
                   onClick={toggleVisual}
                   title="Visual mode shows headings, bold text and lists as they'll look, and hides the preamble. The text stays LaTeX."
@@ -1751,6 +1843,29 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
             editor.current?.respell();
           }}
           onClose={closeSpellMenu}
+        />
+      ) : null}
+      {quickOpen ? (
+        <QuickText
+          text={quickText}
+          onText={setQuickText}
+          canInsert={canInsertText}
+          needsUrlPackage={needsUrlPackage}
+          onInsert={(latex) => {
+            setQuickOpen(false);
+            insertAtCursor(latex, true);
+            setQuickText("");
+          }}
+          onClose={() => setQuickOpen(false)}
+        />
+      ) : null}
+      {refOpen ? (
+        <ReferenceBuilder
+          bibFiles={files.filter((f) => extensionOf(f.path) === "bib").map((f) => f.path)}
+          takenKeys={refOpen.taken}
+          canCite={canCiteHere}
+          onAdd={addReference}
+          onClose={() => setRefOpen(null)}
         />
       ) : null}
       {words ? (

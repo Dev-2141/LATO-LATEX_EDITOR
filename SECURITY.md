@@ -147,6 +147,20 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
 - Everything shown from the source (outline titles, labels, suggestions,
   visual mode) is inserted as text, never as HTML.
 
+## References and Quick text
+- Everything typed into the reference form and the Quick text box is escaped
+  before it reaches LaTeX (`& % $ # _ { } ~ ^ \` and friends), so neither
+  can be used to slip commands into a document or break out of a BibTeX entry.
+  Web addresses drop braces and backslashes. Unit tests cover these cases.
+- Adding a reference goes through a server action that accepts only `.bib`
+  paths, checks the path like every other file name, caps the size, is rate
+  limited, and writes with the user's own session: Row Level Security decides,
+  so viewers and commenters are refused by the database, not just the UI.
+  It uses the same version check as typing, so it never overwrites an edit
+  someone else just saved; live documents merge the new entry in.
+- Quick text inserts through the editor as typing, so Redline turns it into
+  a suggestion when suggestion mode is on.
+
 ## Known limits, planned for later phases
 - In live editing, each save (about every 1.5 s) is credited in History to
   the last person who typed in that window, so when several people type at

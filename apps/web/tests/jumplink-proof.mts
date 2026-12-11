@@ -5,7 +5,7 @@
 // line it came from, in both directions.
 import { createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { writeFileSync, readFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { forwardSearch, parseSynctex, reverseSearch } from "../lib/tex/synctex.ts";
 

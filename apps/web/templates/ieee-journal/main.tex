@@ -1,0 +1,149 @@
+% IEEE journal (Transactions) article, set with the IEEEtran class.
+% Layout notes for authors, following IEEE's guidelines:
+%   - Title in title case; no abbreviations unless widely known.
+%   - Author names with IEEE membership grade; affiliations go in the
+%     first-page footnote (\thanks), not under the names.
+%   - Abstract: one paragraph, 150-250 words, no citations or equations.
+%   - Index Terms: keywords in alphabetical order.
+%   - Figures: "Fig. 1." captions below; tables: "TABLE I" captions above.
+%   - References numbered in order of first citation, IEEE style.
+\documentclass[journal]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+
+\begin{document}
+
+\title{A Short, Specific Title That Says What Was Found}
+
+\author{First A.~Author,~\IEEEmembership{Member,~IEEE},
+        Second B.~Author,
+        and~Third C.~Author,~\IEEEmembership{Senior~Member,~IEEE}%
+\thanks{Manuscript received Month DD, YYYY; revised Month DD, YYYY.
+This work was supported in part by the Funding Agency under Grant 123456.}%
+\thanks{F.~A.~Author and S.~B.~Author are with the Department of
+Electrical Engineering, Your University, City, Country
+(e-mail: first.author@example.edu).}%
+\thanks{T.~C.~Author is with the Research Laboratory, Your Organisation,
+City, Country.}}
+
+% Running heads: journal name and short author list.
+\markboth{IEEE Transactions on Something,~Vol.~XX, No.~X, Month~YYYY}%
+{Author \MakeLowercase{\textit{et al.}}: A Short, Specific Title}
+
+\maketitle
+
+\begin{abstract}
+State the problem in one or two sentences, then how you approached it, the
+main quantitative results, and what they mean. A reader should be able to
+decide from this paragraph alone whether to read the paper. Keep it between
+150 and 250 words, in a single paragraph, with no references, equations or
+undefined abbreviations.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Channel capacity, error correction, signal processing, wireless communication.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{T}{his} opening paragraph starts with a two-line drop capital,
+as IEEE journals do. Explain why the problem matters and what has already been
+tried. Cite earlier work by number, in the order it first appears: classic
+results~\cite{shannon1948}, textbooks~\cite{lamport1994}, conference
+papers~\cite{author2023conf}, book chapters~\cite{editor2020chapter},
+theses~\cite{student2021thesis}, standards~\cite{ieee80211},
+patents~\cite{inventor2019patent} and web pages~\cite{project2024online}.
+Several at once are grouped and sorted:~\cite{shannon1948,author2023conf,lamport1994}.
+
+The last paragraph of the introduction lists the contributions and says how
+the rest of the paper is organised.
+
+\section{System Model}
+Equations are numbered on the right and referred to by number, as in
+\eqref{eq:capacity}.
+\begin{equation}
+  C = B \log_2\!\left(1 + \frac{S}{N}\right)
+  \label{eq:capacity}
+\end{equation}
+where $B$ is the bandwidth and $S/N$ the signal-to-noise ratio. Define every
+symbol where it first appears.
+
+\section{Proposed Method}
+\subsection{Overview}
+Fig.~\ref{fig:chain} shows the processing chain. Refer to figures as
+``Fig.~1'' even at the start of a sentence's clause, but write ``Figure~1''
+when it begins the sentence.
+
+\begin{figure}[!t]
+  \centering
+  \begin{tikzpicture}[node distance=1.55cm, every node/.style={draw, rounded corners, minimum height=0.7cm, font=\footnotesize}]
+    \node (a) {Source};
+    \node[right of=a, xshift=0.35cm] (b) {Encoder};
+    \node[right of=b, xshift=0.35cm] (c) {Channel};
+    \node[right of=c, xshift=0.35cm] (d) {Decoder};
+    \draw[->] (a) -- (b);
+    \draw[->] (b) -- (c);
+    \draw[->] (c) -- (d);
+  \end{tikzpicture}
+  \caption{The processing chain studied in this paper.}
+  \label{fig:chain}
+\end{figure}
+
+\subsection{Algorithm}
+Algorithm steps can be set with \texttt{algorithmic}:
+\begin{algorithmic}[1]
+  \STATE Initialise the estimate $\hat{x}_0$.
+  \FOR{$k = 1$ \TO $K$}
+    \STATE Update $\hat{x}_k$ from $\hat{x}_{k-1}$ and the new sample.
+  \ENDFOR
+  \RETURN $\hat{x}_K$
+\end{algorithmic}
+
+\section{Results}
+Table~\ref{tab:results} compares the methods. IEEE tables carry their caption
+above, numbered with Roman numerals.
+
+\begin{table}[!t]
+  \caption{Accuracy and Run Time of the Compared Methods}
+  \label{tab:results}
+  \centering
+  \begin{tabular}{lcc}
+    \hline
+    \textbf{Method} & \textbf{Accuracy} & \textbf{Time (ms)} \\
+    \hline
+    Baseline~\cite{author2023conf} & 0.81 & 12 \\
+    Proposed & 0.89 & 9 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+Summarise what was shown and what remains open. Do not repeat the abstract.
+
+\appendices
+\section{Proof of the Main Result}
+Longer derivations go in an appendix so the main text stays readable.
+
+\section*{Acknowledgment}
+The authors thank the colleagues and funders who helped. IEEE spells it
+``Acknowledgment'', without an ``e'' after the ``g''.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\begin{IEEEbiographynophoto}{First A. Author}
+(Member, IEEE) received the B.S. degree in electrical engineering from Your
+University in 2015. Their research interests include signal processing and
+communication theory.
+\end{IEEEbiographynophoto}
+
+\begin{IEEEbiographynophoto}{Second B. Author}
+is a Ph.D. student at Your University.
+\end{IEEEbiographynophoto}
+
+\end{document}

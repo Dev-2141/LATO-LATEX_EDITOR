@@ -31,6 +31,7 @@ const MAX_FILES = 2000;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
 const MAX_LOG_CHARS = 200_000;
+const MAX_SYNCTEX_BYTES = 30 * 1024 * 1024; // gzipped; source <-> PDF positions
 const ENGINES = new Set(["pdflatex", "xelatex", "lualatex"]);
 const LATEXMKRC = resolve(process.cwd(), "latexmkrc");
 
@@ -186,6 +187,16 @@ async function compile(job) {
       if (st.size > 0 && st.size <= MAX_PDF_BYTES) pdf = (await readFile(join(dir, `${base}.pdf`))).toString("base64");
     } catch {}
 
+    // SyncTeX positions (latexmkrc builds with -synctex=1), still gzipped:
+    // the browser unpacks them only when someone jumps between source and PDF.
+    let synctex = null;
+    try {
+      const st = await stat(join(dir, `${base}.synctex.gz`));
+      if (pdf && st.size > 0 && st.size <= MAX_SYNCTEX_BYTES) {
+        synctex = (await readFile(join(dir, `${base}.synctex.gz`))).toString("base64");
+      }
+    } catch {}
+
     return {
       status: 200,
       body: {
@@ -195,6 +206,7 @@ async function compile(job) {
         ms,
         engine,
         pdf,
+        synctex,
         pdfTooLarge: !pdf && pdfBytes > MAX_PDF_BYTES ? pdfBytes : undefined,
         log,
       },

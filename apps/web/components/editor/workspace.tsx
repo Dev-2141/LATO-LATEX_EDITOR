@@ -9,13 +9,15 @@ import { PairWrite, makeAnchor, resolveAnchor, type Connection, type PeerState }
 import type { Note, Notification, Person, Role, Suggestion } from "@/lib/data/collab";
 import type { FileMeta } from "@/lib/data/project-files";
 import { extensionOf, isImagePath, parentFolders } from "@/lib/files/kinds";
+import { gunzipSync, strFromU8 } from "fflate";
 import { bibKeys } from "@/lib/tex/bib-keys";
+import { forwardSearch, parseSynctex, reverseSearch, type SyncIndex } from "@/lib/tex/synctex";
 import type { TexIssue } from "@/lib/tex/log-parser";
 import { LogoMark } from "../logo";
 import { buttonStyles, cx } from "../ui";
 import { Binder, type BinderFile, type BinnedItem } from "./binder";
 import { Inkwell, type CompletionData, type InkwellHandle, type LineMark } from "./inkwell";
-import { Lens } from "./lens";
+import { Lens, type LensSpot } from "./lens";
 import { liveExtension, type Draft, type Mark } from "./live-extensions";
 import { NotesPanel, type Composer } from "./notes-panel";
 import { ShareDialog } from "./share-dialog";
@@ -77,6 +79,8 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
   const [saveError, setSaveError] = useState<string | null>(null);
   const [build, setBuild] = useState<BuildState>({ kind: "idle" });
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
+  // Jump-link positions from the last build (unpacked on first use).
+  const synctex = useRef<{ b64: string | null; index: SyncIndex | null }>({ b64: null, index: null });
   const [engine, setEngineState] = useState(project.engine);
   const [showLog, setShowLog] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
@@ -474,7 +478,10 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           setBuild({ kind: "failed", message: body.error ?? `Build failed (HTTP ${res.status}).` });
           return;
         }
-        if (body.pdf) setPdf(b64ToBytes(body.pdf));
+        if (body.pdf) {
+          setPdf(b64ToBytes(body.pdf));
+          synctex.current = { b64: typeof body.synctex === "string" ? body.synctex : null, index: null };
+        }
         setBuild({ kind: "done", ok: body.ok, ms: body.ms, issues: body.issues ?? [], log: body.log ?? "" });
         const hasErrors = (body.issues ?? []).some((i: TexIssue) => i.level === "error");
         setPanelOpen(hasErrors || !body.ok);
@@ -1000,6 +1007,53 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     [files, mainFile, citeKeys],
   );
 
+  // --- Jump-link: source <-> PDF -------------------------------------------
+
+  const [lensSpot, setLensSpot] = useState<LensSpot | null>(null);
+  const syncIndex = useCallback((): SyncIndex | null => {
+    const { b64, index } = synctex.current;
+    if (index) return index;
+    if (!b64) return null;
+    let parsed: SyncIndex | null = null;
+    try {
+      const paths = files.filter((f) => f.kind === "text").map((f) => f.path);
+      parsed = parseSynctex(strFromU8(gunzipSync(b64ToBytes(b64))), paths);
+    } catch {
+      parsed = null;
+    }
+    synctex.current = { b64: null, index: parsed };
+    return parsed;
+  }, [files]);
+
+  const locateInPdf = () => {
+    if (!active || active.kind !== "text") return;
+    const sel = editor.current?.selection();
+    const index = syncIndex();
+    if (!sel || !index) {
+      setToast("Build the PDF first, then try again.");
+      return;
+    }
+    const spot = forwardSearch(index, active.path, sel.line);
+    if (!spot) {
+      setToast(`Line ${sel.line} of ${active.path} isn't in the last PDF. Build again if you've just added it.`);
+      return;
+    }
+    setLensSpot({ ...spot, key: Date.now() });
+    setMobileTab("pdf");
+  };
+
+  const pickInPdf = (page: number, x: number, y: number) => {
+    const index = syncIndex();
+    const hit = index ? reverseSearch(index, page, x, y) : null;
+    if (!hit) return;
+    const target = files.find((f) => f.path === hit.file);
+    if (!target || target.kind !== "text") return;
+    if (target.id === activeId) {
+      setMobileTab("source");
+      editor.current?.jumpTo(hit.line);
+    } else void openFile(target, hit.line);
+  };
+
   const jumpToIssue = (issue: TexIssue) => {
     if (!issue.line) return;
     const target = issue.file ? files.find((f) => f.path === issue.file) : files.find((f) => f.path === mainFile);
@@ -1335,6 +1389,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
                   setHistoryOpen(false);
                 }}
                 onComment={startComment}
+                onLocate={locateInPdf}
               />
             </div>
             {opening && active?.kind !== "binary" ? (
@@ -1369,7 +1424,12 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
             className={cx("min-w-0 flex-1 flex-col md:flex", mobileTab === "pdf" ? "flex" : "hidden")}
           >
             <div className={cx("min-h-0 flex-1 flex-col", historyOpen || notesOpen ? "hidden" : "flex")}>
-              <Lens pdf={pdf} fileName={`${project.name.replace(/[^\w.-]+/g, "_").slice(0, 60) || "lato"}.pdf`} building={build.kind === "building"} />
+              <Lens pdf={pdf} fileName={`${project.name.replace(/[^\w.-]+/g, "_").slice(0, 60) || "lato"}.pdf`} building={build.kind === "building"}
+                spot={lensSpot}
+                onPick={pickInPdf}
+                onLocate={locateInPdf}
+                canLocate={Boolean(active && active.kind === "text")}
+              />
             </div>
             {historyOpen ? (
               <div className="glass min-h-0 flex-1">

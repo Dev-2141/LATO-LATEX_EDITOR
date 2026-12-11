@@ -87,6 +87,8 @@ type Props = {
   onDraft?(draft: Draft | null): void;
   onMarkClick?(id: string): void;
   onComment?(): void;
+  /** Jump-link: show the cursor's place in the PDF. */
+  onLocate?(): void;
 };
 
 // --- Suggestions: citation keys and project file paths ------------------------
@@ -196,6 +198,26 @@ const lineMarksField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+// --- Jump-link: briefly highlight the line a PDF click led to ---------------
+
+const setFlash = StateEffect.define<number | null>();
+const flashField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (e.is(setFlash)) {
+        deco =
+          e.value === null
+            ? Decoration.none
+            : Decoration.set([Decoration.line({ class: "cm-jump-flash" }).range(tr.state.doc.line(e.value).from)]);
+      }
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 // --- Look and feel: LATO palette, calm contrast ------------------------------
 
 const inkTheme = EditorView.theme({
@@ -228,6 +250,7 @@ const inkTheme = EditorView.theme({
   ".cm-searchMatch-selected": { backgroundColor: "rgb(255 180 80 / 0.8)" },
   ".cm-selectionMatch": { backgroundColor: "rgb(27 46 60 / 0.08)" },
   ".cm-foldPlaceholder": { backgroundColor: "#ecd2d0", border: "none", color: "#4b0000", padding: "0 6px" },
+  ".cm-jump-flash": { backgroundColor: "rgb(75 0 0 / 0.12)", transition: "background-color 0.6s" },
   ".cm-mark-error": { backgroundColor: "rgb(180 35 24 / 0.10)", boxShadow: "inset 3px 0 0 #b42318" },
   ".cm-mark-warning": { backgroundColor: "rgb(196 140 20 / 0.10)", boxShadow: "inset 3px 0 0 #c48c14" },
   ".cm-panels": { backgroundColor: "#fdf8f7", color: "#1b2e3c", borderColor: "#e6d0ce" },
@@ -311,6 +334,7 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       search({ top: true }),
       EditorView.lineWrapping,
       lineMarksField,
+      flashField,
       marksField,
       redline(),
       markClicks((id) => callbacks.current.onMarkClick?.(id)),
@@ -320,6 +344,7 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
         { key: "Mod-s", preventDefault: true, run: () => (callbacks.current.onSave(), true) },
         { key: "Mod-Enter", preventDefault: true, run: () => (callbacks.current.onBuild(), true) },
         { key: "Mod-Alt-m", preventDefault: true, run: () => (callbacks.current.onComment?.(), true) },
+        { key: "Mod-Alt-j", preventDefault: true, run: () => (callbacks.current.onLocate?.(), true) },
         ...closeBracketsKeymap,
         ...completionKeymap,
         ...defaultKeymap,
@@ -384,7 +409,10 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       if (!v) return;
       const n = Math.max(1, Math.min(line, v.state.doc.lines));
       const pos = v.state.doc.line(n).from;
-      v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      v.dispatch({ selection: { anchor: pos }, effects: [EditorView.scrollIntoView(pos, { y: "center" }), setFlash.of(n)] });
+      setTimeout(() => {
+        if (view.current === v) v.dispatch({ effects: setFlash.of(null) });
+      }, 1600);
       v.focus();
     },
     focus: () => view.current?.focus(),

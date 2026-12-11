@@ -3,7 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
-type Props = { pdf: Uint8Array | null; fileName: string; building: boolean };
+/** A place to show in the PDF (Jump-link), in PDF points from the page's top-left. */
+export type LensSpot = { page: number; rects: Array<{ x: number; y: number; w: number; h: number }>; key: number };
+
+type Props = {
+  pdf: Uint8Array | null;
+  fileName: string;
+  building: boolean;
+  spot?: LensSpot | null;
+  /** Double-click on a page: page number and position in PDF points. */
+  onPick?(page: number, x: number, y: number): void;
+  /** Shows the editor's cursor position in the PDF. */
+  onLocate?(): void;
+  canLocate?: boolean;
+};
 
 const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
@@ -20,7 +33,7 @@ function loadPdfjs() {
  * Lens: renders the built PDF with PDF.js. Pages are drawn lazily as they
  * scroll into view, sharp on high-DPI screens.
  */
-export function Lens({ pdf, fileName, building }: Props) {
+export function Lens({ pdf, fileName, building, spot, onPick, onLocate, canLocate }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [sizes, setSizes] = useState<Array<{ w: number; h: number }>>([]);
@@ -98,6 +111,15 @@ export function Lens({ pdf, fileName, building }: Props) {
     el?.scrollIntoView({ block: "start" });
   }, []);
 
+  // Jump-link: bring the spot into view and flash it.
+  useEffect(() => {
+    if (!spot || !doc) return;
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-page="${spot.page}"]`);
+    if (!el || !scroller.current) return;
+    const top = Math.min(...spot.rects.map((r) => r.y));
+    scroller.current.scrollTo({ top: Math.max(0, el.offsetTop + top * scale - scroller.current.clientHeight / 3), behavior: "smooth" });
+  }, [spot, doc, scale]);
+
   const step = (dir: 1 | -1) => {
     const i = ZOOMS.findIndex((z) => z >= scale - 0.001);
     const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i === -1 ? ZOOMS.length - 1 : i) + dir))];
@@ -119,6 +141,20 @@ export function Lens({ pdf, fileName, building }: Props) {
       <div className="flex items-center gap-2 border-b border-line/70 px-3 py-2 text-sm">
         <span className="font-display text-base font-semibold text-ink">Lens</span>
         <div className="ml-auto flex items-center gap-1">
+          {onLocate ? (
+            <>
+              <button
+                type="button"
+                onClick={onLocate}
+                disabled={!doc || !canLocate}
+                className="lens-btn px-2.5"
+                title="Show the cursor's place in the PDF (Ctrl + Alt + J). Double-click the PDF to go back to the source."
+              >
+                Locate
+              </button>
+              <span className="mx-2 h-5 w-px bg-line" aria-hidden="true" />
+            </>
+          ) : null}
           <button type="button" onClick={() => step(-1)} disabled={!doc} className="lens-btn" aria-label="Zoom out">
             −
           </button>
@@ -176,7 +212,19 @@ export function Lens({ pdf, fileName, building }: Props) {
           </div>
         ) : null}
         {doc
-          ? sizes.map((s, i) => <PdfPage key={`${i}`} doc={doc} n={i + 1} w={s.w} h={s.h} scale={scale} root={scroller} />)
+          ? sizes.map((s, i) => (
+              <PdfPage
+                key={`${i}`}
+                doc={doc}
+                n={i + 1}
+                w={s.w}
+                h={s.h}
+                scale={scale}
+                root={scroller}
+                spot={spot?.page === i + 1 ? spot : null}
+                onPick={onPick}
+              />
+            ))
           : null}
       </div>
     </div>
@@ -190,6 +238,8 @@ function PdfPage({
   h,
   scale,
   root,
+  spot,
+  onPick,
 }: {
   doc: PDFDocumentProxy;
   n: number;
@@ -197,6 +247,8 @@ function PdfPage({
   h: number;
   scale: number;
   root: React.RefObject<HTMLDivElement | null>;
+  spot: LensSpot | null;
+  onPick?(page: number, x: number, y: number): void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -243,13 +295,39 @@ function PdfPage({
     };
   }, [visible, doc, n, scale]);
 
+  // Highlight boxes for a Jump-link spot, placed with CSSOM (CSP-safe).
+  const marks = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const layer = marks.current;
+    if (!layer) return;
+    layer.replaceChildren();
+    if (!spot) return;
+    for (const r of spot.rects) {
+      const m = document.createElement("div");
+      m.className = "lens-jump";
+      m.style.left = `${(r.x - 2) * scale}px`;
+      m.style.top = `${(r.y - 2) * scale}px`;
+      m.style.width = `${(r.w + 4) * scale}px`;
+      m.style.height = `${(r.h + 4) * scale}px`;
+      layer.appendChild(m);
+    }
+    const t = setTimeout(() => layer.replaceChildren(), 2600);
+    return () => clearTimeout(t);
+  }, [spot, scale]);
+
   return (
     <div
       ref={box}
       data-page={n}
-      className="mx-auto mb-5 overflow-hidden rounded-sm bg-white shadow-lg shadow-ink-soft/15 ring-1 ring-ink-soft/10"
+      className="relative mx-auto mb-5 overflow-hidden rounded-sm bg-white shadow-lg shadow-ink-soft/15 ring-1 ring-ink-soft/10"
+      onDoubleClick={(e) => {
+        if (!onPick || !box.current) return;
+        const r = box.current.getBoundingClientRect();
+        onPick(n, (e.clientX - r.left) / scale, (e.clientY - r.top) / scale);
+      }}
     >
       <canvas ref={canvas} aria-label={`Page ${n}`} role="img" />
+      <div ref={marks} className="pointer-events-none absolute inset-0" aria-hidden="true" />
     </div>
   );
 }

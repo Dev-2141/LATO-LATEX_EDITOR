@@ -110,3 +110,16 @@ h1, h2, h3 {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Jump-link: where the cursor's text sits in the PDF. */
+.lens-jump {
+  position: absolute;
+  border-radius: 3px;
+  background: rgb(75 0 0 / 0.14);
+  box-shadow: 0 0 0 1.5px rgb(75 0 0 / 0.55);
+  animation: lens-jump 2.6s ease-out forwards;
+}
+@keyframes lens-jump {
+  0%, 60% { opacity: 1; }
+  100% { opacity: 0; }
+}

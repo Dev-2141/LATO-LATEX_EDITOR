@@ -9,6 +9,7 @@ export type ForgeResult = {
   ms: number;
   engine: string;
   pdf: string | null; // base64
+  synctex?: string | null; // base64 of the gzipped .synctex file
   pdfTooLarge?: number; // bytes, when the PDF was built but is too big to send
   log: string;
 };

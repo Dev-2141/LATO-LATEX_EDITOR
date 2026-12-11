@@ -78,6 +78,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/project
         ms: result.ms,
         engine: result.engine,
         pdf: result.pdf,
+        synctex: result.pdf ? (result.synctex ?? null) : null,
         issues,
         log: result.log.slice(-60_000),
       },

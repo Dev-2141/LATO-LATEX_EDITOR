@@ -1,4 +1,5 @@
-# LATO local stack: the web app, the Forge compile worker and (optionally)
+# LATO local stack: the web app, the Forge compile worker, Pair-write
+# (live co-editing) and (optionally)
 # the Vault backup service.
 # Supabase is hosted for now (set SUPABASE_URL etc. in apps/web/.env.local).
 #
@@ -34,12 +35,40 @@ services:
       timeout: 5s
       retries: 3
 
+  # Pair-write: live co-editing. Browsers connect to it directly (port 1234),
+  # with a short-lived ticket from the web app.
+  collab:
+    build: ./apps/collab
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?Set SUPABASE_PUBLISHABLE_KEY}
+      COLLAB_TICKET_SECRET: ${COLLAB_TICKET_SECRET:?Set COLLAB_TICKET_SECRET (openssl rand -hex 32)}
+      COLLAB_DB_SECRET: ${COLLAB_DB_SECRET:?Set COLLAB_DB_SECRET (openssl rand -hex 32)}
+      COLLAB_ALLOWED_ORIGINS: ${SITE_URL:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:1234:1234"
+    networks: [public-net]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 128
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1234/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   web:
     build: ./apps/web
     env_file: ./apps/web/.env.local
     environment:
       FORGE_URL: http://forge:8080
       FORGE_SECRET: ${FORGE_SECRET}
+      COLLAB_TICKET_SECRET: ${COLLAB_TICKET_SECRET}
+      COLLAB_PUBLIC_URL: ${COLLAB_PUBLIC_URL:-ws://localhost:1234}
     ports:
       - "127.0.0.1:3000:3000"
     networks: [forge-net, public-net]

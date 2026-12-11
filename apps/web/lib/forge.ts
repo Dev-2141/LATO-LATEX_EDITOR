@@ -9,6 +9,7 @@ export type ForgeResult = {
   ms: number;
   engine: string;
   pdf: string | null; // base64
+  pdfTooLarge?: number; // bytes, when the PDF was built but is too big to send
   log: string;
 };
 
@@ -43,7 +44,7 @@ export async function forgeCompile(job: { main: string; engine: string; files: F
       headers: { "content-type": "application/json", "x-forge-timestamp": ts, "x-forge-signature": signature },
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(270_000),
     });
   } catch {
     throw new ForgeError("Forge can't be reached.", "unreachable");

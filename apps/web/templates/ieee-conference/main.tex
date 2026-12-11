@@ -1,0 +1,91 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{tikz}
+
+\begin{document}
+
+\title{Paper Title: Short, Specific and Searchable}
+
+\author{
+\IEEEauthorblockN{First Author}
+\IEEEauthorblockA{\textit{Department of Electrical Engineering}\\
+\textit{Your University}\\
+City, Country\\
+first.author@example.edu}
+\and
+\IEEEauthorblockN{Second Author}
+\IEEEauthorblockA{\textit{Research Lab}\\
+\textit{Your Organisation}\\
+City, Country\\
+second.author@example.org}
+}
+
+\maketitle
+
+\begin{abstract}
+This template follows the IEEE conference format. Replace this text with an
+abstract of 150 to 250 words that summarises the problem, the approach, the
+main results and the conclusion. Do not cite references in the abstract.
+\end{abstract}
+
+\begin{IEEEkeywords}
+keyword one, keyword two, keyword three
+\end{IEEEkeywords}
+
+\section{Introduction}
+State the problem and your contribution. Related work is cited in IEEE
+style~\cite{ref:book,ref:article}.
+
+\section{System Model}
+Number equations and refer to them, as in~\eqref{eq:capacity}:
+\begin{equation}
+  C = B \log_2\!\left(1 + \frac{S}{N}\right).
+  \label{eq:capacity}
+\end{equation}
+
+\section{Results}
+Fig.~\ref{fig:blocks} shows a block diagram drawn in TikZ.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=1.6cm, every node/.style={draw, rounded corners, minimum height=0.7cm, font=\footnotesize}]
+    \node (a) {Source};
+    \node[right of=a, xshift=0.4cm] (b) {Encoder};
+    \node[right of=b, xshift=0.4cm] (c) {Channel};
+    \node[right of=c, xshift=0.4cm] (d) {Decoder};
+    \draw[->] (a) -- (b);
+    \draw[->] (b) -- (c);
+    \draw[->] (c) -- (d);
+  \end{tikzpicture}
+  \caption{A simple communication chain.}
+  \label{fig:blocks}
+\end{figure}
+
+\begin{table}[htbp]
+  \caption{Example Results}
+  \label{tab:results}
+  \centering
+  \begin{tabular}{|l|c|c|}
+    \hline
+    \textbf{Method} & \textbf{Accuracy} & \textbf{Time (ms)} \\
+    \hline
+    Baseline & 0.81 & 12 \\
+    Proposed & 0.89 & 9 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+Summarise the findings and the next steps.
+
+\section*{Acknowledgment}
+Thank the people and funders who helped.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

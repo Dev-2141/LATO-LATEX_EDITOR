@@ -1,0 +1,1 @@
+{ "name": "Research poster (A1)", "description": "A portrait A1 conference poster with a header band, three columns and boxed sections.", "category": "Presentations", "engine": "pdflatex", "main": "main.tex", "order": 7 }

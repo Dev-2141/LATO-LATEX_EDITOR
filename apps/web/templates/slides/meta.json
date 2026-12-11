@@ -1,0 +1,1 @@
+{ "name": "Slides (Beamer)", "description": "A calm 16:9 presentation with LATO's colours, title slide, columns and a closing slide.", "category": "Presentations", "engine": "pdflatex", "main": "main.tex", "order": 6 }

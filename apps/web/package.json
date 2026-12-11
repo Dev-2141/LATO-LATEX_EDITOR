@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/copy-pdfjs.mjs",
+    "predev": "node scripts/copy-pdfjs.mjs && node scripts/build-templates.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-pdfjs.mjs",
+    "prebuild": "node scripts/copy-pdfjs.mjs && node scripts/build-templates.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

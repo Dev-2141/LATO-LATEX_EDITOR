@@ -25,11 +25,11 @@ const PORT = Number(process.env.PORT ?? 8080);
 const SECRET = process.env.FORGE_SECRET ?? "";
 const JOBS_DIR = process.env.FORGE_JOBS_DIR ?? "/tmp/forge-jobs";
 const LUA_CACHE = "/var/lib/texmf/luatex-cache";
-const TIMEOUT_MS = Number(process.env.FORGE_TIMEOUT_MS ?? 60_000);
-const MAX_BODY = 25 * 1024 * 1024; // request body
-const MAX_FILES = 200;
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const MAX_PDF_BYTES = 40 * 1024 * 1024;
+const TIMEOUT_MS = Number(process.env.FORGE_TIMEOUT_MS ?? 240_000);
+const MAX_BODY = 400 * 1024 * 1024; // request body (images arrive as base64)
+const MAX_FILES = 2000;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_PDF_BYTES = 100 * 1024 * 1024;
 const MAX_LOG_CHARS = 200_000;
 const ENGINES = new Set(["pdflatex", "xelatex", "lualatex"]);
 const LATEXMKRC = resolve(process.cwd(), "latexmkrc");
@@ -40,6 +40,22 @@ if (SECRET.length < 32) {
 }
 
 let busy = false;
+// Builds run one at a time; a few more may wait their turn.
+const MAX_WAITING = 3;
+const waiting = [];
+function takeTurn() {
+  if (!busy) {
+    busy = true;
+    return Promise.resolve(true);
+  }
+  if (waiting.length >= MAX_WAITING) return Promise.resolve(false);
+  return new Promise((resolveTurn) => waiting.push(resolveTurn));
+}
+function endTurn() {
+  const next = waiting.shift();
+  if (next) next(true);
+  else busy = false;
+}
 
 function verify(req, body) {
   const ts = req.headers["x-forge-timestamp"];
@@ -163,8 +179,10 @@ async function compile(job) {
       log = result.out.slice(-MAX_LOG_CHARS);
     }
     let pdf = null;
+    let pdfBytes = 0;
     try {
       const st = await stat(join(dir, `${base}.pdf`));
+      pdfBytes = st.size;
       if (st.size > 0 && st.size <= MAX_PDF_BYTES) pdf = (await readFile(join(dir, `${base}.pdf`))).toString("base64");
     } catch {}
 
@@ -177,6 +195,7 @@ async function compile(job) {
         ms,
         engine,
         pdf,
+        pdfTooLarge: !pdf && pdfBytes > MAX_PDF_BYTES ? pdfBytes : undefined,
         log,
       },
     };
@@ -187,12 +206,16 @@ async function compile(job) {
 
 const server = createServer(async (req, res) => {
   try {
-    if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true, busy });
+    if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true, busy, waiting: waiting.length });
     if (req.method !== "POST" || req.url !== "/compile") return send(res, 404, { error: "not found" });
 
+    // Cheap checks before reading a possibly large body.
+    const ts = req.headers["x-forge-timestamp"];
+    if (typeof ts !== "string" || !/^\d{10,13}$/.test(ts) || Math.abs(Date.now() - Number(ts)) > 60_000) {
+      return send(res, 401, { error: "bad signature" });
+    }
     const body = await readBody(req);
     if (!verify(req, body)) return send(res, 401, { error: "bad signature" });
-    if (busy) return send(res, 503, { error: "busy" });
 
     let job;
     try {
@@ -200,12 +223,12 @@ const server = createServer(async (req, res) => {
     } catch {
       return send(res, 400, { error: "bad json" });
     }
-    busy = true;
+    if (!(await takeTurn())) return send(res, 503, { error: "busy" });
     try {
       const { status, body: out } = await compile(job);
       return send(res, status, out);
     } finally {
-      busy = false;
+      endTurn();
     }
   } catch (err) {
     const status = err?.status ?? 500;
@@ -214,5 +237,5 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.requestTimeout = TIMEOUT_MS + 30_000;
+server.requestTimeout = (TIMEOUT_MS + 30_000) * (MAX_WAITING + 1);
 server.listen(PORT, "0.0.0.0", () => console.log(`[forge] listening on ${PORT}`));

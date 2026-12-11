@@ -1,0 +1,48 @@
+% beamerthemelato.sty: a quiet Beamer theme in the LATO palette.
+\ProvidesPackage{beamerthemelato}[2026/12/11 LATO Beamer theme]
+\RequirePackage{tikz}
+
+\definecolor{latonavy}{HTML}{1B2E3C}
+\definecolor{latoink}{HTML}{0C0C1E}
+\definecolor{latocrimson}{HTML}{4B0000}
+\definecolor{latocream}{HTML}{F3E3E2}
+
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=latoink, bg=latocream!40}
+\setbeamercolor{structure}{fg=latocrimson}
+\setbeamercolor{frametitle}{fg=latonavy}
+\setbeamercolor{title}{fg=latocream}
+\setbeamercolor{subtitle}{fg=latocream!80}
+\setbeamercolor{alerted text}{fg=latocrimson}
+\setbeamercolor{block title}{fg=latocream, bg=latonavy}
+\setbeamercolor{block body}{fg=latoink, bg=latocream}
+\setbeamerfont{frametitle}{size=\Large, series=\bfseries}
+\setbeamertemplate{itemize items}{\textcolor{latocrimson}{\rule[0.25ex]{0.6ex}{0.6ex}}}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.6em}\insertframetitle\par
+  \vspace{-0.2em}{\color{latocrimson}\rule{2.2em}{2pt}}%
+}
+
+\setbeamertemplate{footline}{%
+  \hfill{\color{latonavy!60}\scriptsize\insertframenumber\,/\,\inserttotalframenumber}\hspace{1.2em}\vspace{0.8em}%
+}
+
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[latonavy] (current page.south west) rectangle (current page.north east);
+    \fill[latocrimson] (current page.south west) rectangle ([yshift=0.5cm]current page.south east);
+  \end{tikzpicture}
+  \vfill
+  {\usebeamerfont{title}\usebeamercolor[fg]{title}\Huge\bfseries\inserttitle\par}
+  \vspace{0.6em}
+  {\usebeamercolor[fg]{subtitle}\large\insertsubtitle\par}
+  \vspace{1.6em}
+  {\color{latocream}\insertauthor\par}
+  {\color{latocream!70}\small\insertinstitute\par\insertdate\par}
+  \vfill
+}
+
+\mode<all>

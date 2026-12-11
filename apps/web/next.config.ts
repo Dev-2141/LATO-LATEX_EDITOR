@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // A self-contained server bundle, so LATO can run in Docker on any host.
   output: "standalone",
+  experimental: {
+    // Saving a file sends its full text (up to 2 MB) to a Server Action.
+    serverActions: { bodySizeLimit: "3mb" },
+  },
   turbopack: {
     rules: {
       "*.css": { loaders: ["@tailwindcss/turbopack"] },

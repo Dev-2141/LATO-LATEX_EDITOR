@@ -1,0 +1,31 @@
+\chapter{Results}
+\label{ch:results}
+
+Table~\ref{tab:summary} summarises the main measurements.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Summary of the measurements.}
+  \label{tab:summary}
+  \begin{tabular}{lccc}
+    \toprule
+    Trial & $A$ & $\lambda$ (s$^{-1}$) & $\omega$ (rad/s) \\
+    \midrule
+    1 & 1.02 & 0.29 & 2.01 \\
+    2 & 0.98 & 0.31 & 1.99 \\
+    3 & 1.00 & 0.30 & 2.00 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[ybar, width=0.75\linewidth, height=5cm, symbolic x coords={Trial 1, Trial 2, Trial 3},
+                 xtick=data, ylabel={$\lambda$}, ymin=0.25, ymax=0.33, bar width=18pt, nodes near coords]
+      \addplot[fill=thesisnavy!70] coordinates {(Trial 1,0.29) (Trial 2,0.31) (Trial 3,0.30)};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Decay rate per trial.}
+  \label{fig:decay}
+\end{figure}

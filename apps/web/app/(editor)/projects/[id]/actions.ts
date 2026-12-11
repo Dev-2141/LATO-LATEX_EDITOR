@@ -2,63 +2,159 @@
 
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
+import * as files from "@/lib/data/project-files";
+import { MAX_TEXT_BYTES, friendlyDbError, kindForPath, pathProblem } from "@/lib/files/kinds";
 import { allowAttempt } from "@/lib/security/rate-limit";
 
-const MAX_BYTES = 2 * 1024 * 1024;
-
-const saveInput = z.object({
-  fileId: z.uuid(),
-  content: z.string().max(MAX_BYTES),
-  baseVersion: z.number().int().positive(),
-});
+const id = z.uuid();
 
 export type SaveResult =
   | { ok: true; version: number }
   | { ok: false; conflict: true }
   | { ok: false; conflict?: false; error: string };
 
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+const fail = (error: string) => ({ ok: false as const, error });
+
+async function mutationAllowed(userId: string) {
+  return allowAttempt([{ key: `files:user:${userId}`, max: 120, windowSeconds: 60 }]);
+}
+
 /**
  * Saves a file only if nobody else saved it since `baseVersion`, so two
  * tabs or two people can never silently overwrite each other.
  */
 export async function saveFile(input: { fileId: string; content: string; baseVersion: number }): Promise<SaveResult> {
-  const parsed = saveInput.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "That file is too large to save (2 MB limit)." };
-  if (new TextEncoder().encode(parsed.data.content).length > MAX_BYTES) {
+  const parsed = z
+    .object({ fileId: id, content: z.string().max(MAX_TEXT_BYTES), baseVersion: z.number().int().positive() })
+    .safeParse(input);
+  if (!parsed.success || new TextEncoder().encode(parsed.data.content).length > MAX_TEXT_BYTES) {
     return { ok: false, error: "That file is too large to save (2 MB limit)." };
   }
   const { supabase, user } = await requireUser();
   if (!(await allowAttempt([{ key: `save:user:${user.id}`, max: 240, windowSeconds: 60 }]))) {
     return { ok: false, error: "Saving too often. Retrying shortly." };
   }
-  const { data, error } = await supabase.rpc("save_file", {
-    p_file: parsed.data.fileId,
-    p_content: parsed.data.content,
-    p_base_version: parsed.data.baseVersion,
-  });
+  const { version, error } = await files.saveText(supabase, parsed.data.fileId, parsed.data.content, parsed.data.baseVersion);
   if (error) {
     console.error("[save] failed", error.code);
     return { ok: false, error: error.code === "42501" ? "You can't edit this file." : "Couldn't save. Retrying…" };
   }
-  if (data === null) return { ok: false, conflict: true };
-  return { ok: true, version: data as number };
+  if (version === null) return { ok: false, conflict: true };
+  return { ok: true, version };
 }
 
-/** Latest saved copy of a file (used after a save conflict). */
+/** Latest saved copy of a text file. */
 export async function loadFile(fileId: string) {
-  const id = z.uuid().safeParse(fileId);
-  if (!id.success) return null;
+  const parsed = id.safeParse(fileId);
+  if (!parsed.success) return null;
   const { supabase } = await requireUser();
-  const { data } = await supabase.from("project_files").select("content, version").eq("id", id.data).maybeSingle();
-  return data;
+  const file = await files.loadText(supabase, parsed.data);
+  return file ? { content: file.content, version: file.version } : null;
 }
 
-const engineInput = z.object({ projectId: z.uuid(), engine: z.enum(["pdflatex", "xelatex", "lualatex"]) });
+export async function listProjectFiles(projectId: string) {
+  const parsed = id.safeParse(projectId);
+  if (!parsed.success) return null;
+  const { supabase } = await requireUser();
+  const [list, project] = await Promise.all([files.listFiles(supabase, parsed.data), files.getProject(supabase, parsed.data)]);
+  if (!list || !project) return null;
+  return { files: list, mainFile: project.mainFile };
+}
+
+export async function createFile(input: { projectId: string; path: string }): Promise<Result<{ file: files.FileMeta }>> {
+  const projectId = id.safeParse(input.projectId);
+  const path = String(input.path ?? "").trim();
+  if (!projectId.success) return fail("Project not found.");
+  const problem = pathProblem(path);
+  if (problem) return fail(problem);
+  if (kindForPath(path) !== "text") return fail("Use Upload to add images, PDFs and fonts.");
+  const { supabase, user } = await requireUser();
+  if (!(await mutationAllowed(user.id))) return fail("Slow down a little, then try again.");
+  const starter = path.endsWith(".tex") ? `% ${path}\n\n` : "";
+  const { file, error } = await files.createText(supabase, projectId.data, path, starter);
+  return file ? { ok: true, file } : fail(friendlyDbError(error, "Couldn't create the file."));
+}
+
+export async function renameFile(input: { fileId: string; path: string }): Promise<Result<{ file: files.FileMeta }>> {
+  const fileId = id.safeParse(input.fileId);
+  const path = String(input.path ?? "").trim();
+  if (!fileId.success) return fail("File not found.");
+  const problem = pathProblem(path);
+  if (problem) return fail(problem);
+  const { supabase, user } = await requireUser();
+  if (!(await mutationAllowed(user.id))) return fail("Slow down a little, then try again.");
+  const current = await files.fileById(supabase, fileId.data);
+  if (!current) return fail("File not found.");
+  if (kindForPath(path) !== current.kind) return fail("Keep the same kind of file extension when renaming.");
+  const { file, error } = await files.renameFile(supabase, fileId.data, path);
+  return file ? { ok: true, file } : fail(friendlyDbError(error, "Couldn't rename the file."));
+}
+
+export async function renameFolder(input: { projectId: string; from: string; to: string }): Promise<Result<{ count: number }>> {
+  const projectId = id.safeParse(input.projectId);
+  const from = String(input.from ?? "").trim();
+  const to = String(input.to ?? "").trim();
+  if (!projectId.success) return fail("Project not found.");
+  const problem = pathProblem(to, { folder: true }) ?? pathProblem(from, { folder: true });
+  if (problem) return fail(problem);
+  if (to === from || to.startsWith(`${from}/`)) return fail("A folder can't move inside itself.");
+  const { supabase, user } = await requireUser();
+  if (!(await mutationAllowed(user.id))) return fail("Slow down a little, then try again.");
+  const { count, error } = await files.renameFolder(supabase, projectId.data, from, to);
+  return error ? fail(friendlyDbError(error, "Couldn't rename the folder.")) : { ok: true, count };
+}
+
+export async function binFile(fileId: string): Promise<Result> {
+  const parsed = id.safeParse(fileId);
+  if (!parsed.success) return fail("File not found.");
+  const { supabase, user } = await requireUser();
+  if (!(await mutationAllowed(user.id))) return fail("Slow down a little, then try again.");
+  const { ok, error } = await files.binFile(supabase, parsed.data);
+  return ok ? { ok: true } : fail(friendlyDbError(error, "Couldn't delete the file."));
+}
+
+export async function binFolder(input: { projectId: string; folder: string }): Promise<Result<{ count: number }>> {
+  const projectId = id.safeParse(input.projectId);
+  const folder = String(input.folder ?? "").trim();
+  if (!projectId.success || pathProblem(folder, { folder: true })) return fail("Folder not found.");
+  const { supabase, user } = await requireUser();
+  if (!(await mutationAllowed(user.id))) return fail("Slow down a little, then try again.");
+  const { count, error } = await files.binFolder(supabase, projectId.data, folder);
+  return error ? fail(friendlyDbError(error, "Couldn't delete the folder.")) : { ok: true, count };
+}
+
+export async function listBin(projectId: string) {
+  const parsed = id.safeParse(projectId);
+  if (!parsed.success) return [];
+  const { supabase } = await requireUser();
+  return files.listBin(supabase, parsed.data);
+}
+
+export async function restoreFile(fileId: string): Promise<Result<{ file: files.FileMeta }>> {
+  const parsed = id.safeParse(fileId);
+  if (!parsed.success) return fail("File not found.");
+  const { supabase, user } = await requireUser();
+  if (!(await mutationAllowed(user.id))) return fail("Slow down a little, then try again.");
+  const { file, error } = await files.restoreFile(supabase, parsed.data);
+  if (error?.code === "23505") return fail("Another file now has this name. Rename that one first, then restore.");
+  return file ? { ok: true, file } : fail(friendlyDbError(error, "Couldn't restore the file."));
+}
+
+export async function setMainFile(input: { projectId: string; path: string }): Promise<Result> {
+  const projectId = id.safeParse(input.projectId);
+  const path = String(input.path ?? "");
+  if (!projectId.success || !path.endsWith(".tex") || pathProblem(path)) return fail("Choose a .tex file.");
+  const { supabase } = await requireUser();
+  const { ok, error } = await files.setMainFile(supabase, projectId.data, path);
+  return ok ? { ok: true } : fail(friendlyDbError(error, "Only the owner can change the main file."));
+}
 
 export async function setEngine(input: { projectId: string; engine: string }) {
-  const parsed = engineInput.safeParse(input);
+  const parsed = z.object({ projectId: id, engine: z.enum(["pdflatex", "xelatex", "lualatex"]) }).safeParse(input);
   if (!parsed.success) return { ok: false };
   const { supabase } = await requireUser();
-  const { error } = await supabase.from("projects").update({ engine: parsed.data.engine }).eq("id", parsed.data.projectId);
-  return { ok: !error };
+  const { ok } = await files.setEngine(supabase, parsed.data.projectId, parsed.data.engine);
+  return { ok };
 }

@@ -1,16 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { ForgeError, forgeCompile } from "@/lib/forge";
+import { getBlobs, getProject, listFiles, textContents } from "@/lib/data/project-files";
+import { cacheGet, cachePut } from "@/lib/files/blob-cache";
+import { ForgeError, forgeCompile, type ForgeFile } from "@/lib/forge";
 import { parseTexLog } from "@/lib/tex/log-parser";
+import { apiFail as fail, apiUser } from "@/lib/security/api-user";
 import { allowAttempt } from "@/lib/security/rate-limit";
-import { isSameOrigin } from "@/lib/security/same-origin";
 import { uuidSchema } from "@/lib/validation";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
-function fail(status: number, error: string) {
-  return NextResponse.json({ error }, { status, headers: { "cache-control": "no-store" } });
-}
+const MAX_BUILD_BYTES = 280 * 1024 * 1024; // what Forge accepts, as base64
 
 /**
  * Builds a project's PDF. The files are read with the user's own session,
@@ -18,44 +17,68 @@ function fail(status: number, error: string) {
  * database or the user's credentials.
  */
 export async function POST(request: NextRequest, ctx: RouteContext<"/api/projects/[id]/compile">) {
-  if (!isSameOrigin(request)) return fail(403, "Cross-site request refused.");
+  const auth = await apiUser(request);
+  if ("response" in auth) return auth.response;
+  const { supabase, user } = auth;
 
   const { id } = await ctx.params;
   const projectId = uuidSchema.safeParse(id);
   if (!projectId.success) return fail(404, "Project not found.");
 
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return fail(401, "Please sign in again.");
-  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") return fail(403, "2-step sign-in required.");
-
-  if (!(await allowAttempt([{ key: `forge:user:${auth.user.id}`, max: 30, windowSeconds: 5 * 60 }]))) {
+  if (!(await allowAttempt([{ key: `forge:user:${user.id}`, max: 30, windowSeconds: 5 * 60 }]))) {
     return fail(429, "You're building very often. Please wait a minute and try again.");
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, main_file, engine, deleted_at")
-    .eq("id", projectId.data)
-    .maybeSingle();
-  if (!project || project.deleted_at) return fail(404, "Project not found.");
+  const project = await getProject(supabase, projectId.data);
+  if (!project || project.deletedAt) return fail(404, "Project not found.");
 
-  const { data: files, error } = await supabase
-    .from("project_files")
-    .select("path, content")
-    .eq("project_id", project.id)
-    .limit(200);
-  if (error || !files) return fail(500, "Couldn't read the project files.");
-  if (!files.some((f) => f.path === project.main_file)) return fail(400, `The main file ${project.main_file} is missing.`);
+  const [files, texts] = await Promise.all([listFiles(supabase, project.id), textContents(supabase, project.id)]);
+  if (!files || !texts) return fail(500, "Couldn't read the project files.");
+  if (!files.some((f) => f.path === project.mainFile && f.kind === "text")) {
+    return fail(400, `The main file ${project.mainFile} is missing.`);
+  }
+
+  // Images and other binaries: from the cache when we can, else the database.
+  const binaries = files.filter((f) => f.kind === "binary" && f.blobSha);
+  const needed = [...new Set(binaries.map((f) => f.blobSha!))];
+  const blobs = new Map<string, string>();
+  const missing: string[] = [];
+  for (const sha of needed) {
+    const hit = cacheGet(project.id, sha);
+    if (hit) blobs.set(sha, hit);
+    else missing.push(sha);
+  }
+  for (let i = 0; i < missing.length; i += 8) {
+    const batch = await getBlobs(supabase, project.id, missing.slice(i, i + 8));
+    if (!batch) return fail(500, "Couldn't read the project's images.");
+    for (const b of batch) {
+      blobs.set(b.sha256, b.b64);
+      cachePut(project.id, b.sha256, b.b64);
+    }
+  }
+
+  const forgeFiles: ForgeFile[] = texts.map((t) => ({ path: t.path, content: t.content }));
+  let total = forgeFiles.reduce((n, f) => n + f.content.length, 0);
+  for (const f of binaries) {
+    const b64 = blobs.get(f.blobSha!);
+    if (!b64) continue;
+    forgeFiles.push({ path: f.path, content: b64, encoding: "base64" });
+    total += b64.length;
+  }
+  if (total > MAX_BUILD_BYTES) {
+    return fail(413, "This project is too large to build in one go (over about 200 MB). Remove unused images.");
+  }
 
   try {
-    const result = await forgeCompile({
-      main: project.main_file,
-      engine: project.engine,
-      files: files.map((f) => ({ path: f.path, content: f.content })),
-    });
-    const issues = parseTexLog(result.log, project.main_file);
+    const result = await forgeCompile({ main: project.mainFile, engine: project.engine, files: forgeFiles });
+    const issues = parseTexLog(result.log, project.mainFile);
+    if (result.pdfTooLarge) {
+      issues.unshift({
+        level: "error",
+        message: `The PDF built fine but is ${Math.round(result.pdfTooLarge / 1024 / 1024)} MB, over the 100 MB preview limit.`,
+        hint: "Large photos make large PDFs. Save photos as .jpg, or shrink them before uploading.",
+      });
+    }
     if (result.timedOut) {
       issues.unshift({
         level: "error",

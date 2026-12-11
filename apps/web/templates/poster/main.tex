@@ -1,0 +1,112 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a1paper,portrait,margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{multicol}
+\usepackage[most]{tcolorbox}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\definecolor{pnavy}{HTML}{1B2E3C}
+\definecolor{pcrimson}{HTML}{4B0000}
+\definecolor{pcream}{HTML}{F3E3E2}
+\pagestyle{empty}
+\setlength{\columnsep}{1.6cm}
+\setlength{\parindent}{0pt}
+
+\newtcolorbox{panel}[1]{enhanced, colback=white, colframe=pnavy, boxrule=1.5pt, arc=8pt,
+  title={#1}, fonttitle=\bfseries\fontsize{40}{48}\selectfont, coltitle=pcream, colbacktitle=pnavy,
+  left=14pt, right=14pt, top=10pt, bottom=12pt, before skip=1.2cm}
+
+\begin{document}
+% Poster-sized text: readable from two metres away.
+\fontsize{30}{40}\selectfont
+
+\begin{tcolorbox}[enhanced, colback=pnavy, colframe=pnavy, arc=0pt, boxrule=0pt, left=30pt, right=30pt, top=28pt, bottom=28pt,
+  overlay={\fill[pcrimson] (frame.south west) rectangle ([yshift=10pt]frame.south east);}]
+  {\color{pcream}\fontsize{100}{115}\selectfont\bfseries The Title of Your Poster\par}
+  \vspace{16pt}
+  {\color{pcream!85}\fontsize{40}{48}\selectfont Author One, Author Two \quad·\quad Your University \quad·\quad you@example.edu\par}
+\end{tcolorbox}
+
+\begin{multicols}{3}
+
+\begin{panel}{Background}
+Why this question matters, in three or four sentences. Posters are read from
+two metres away, so keep text short and large.
+\end{panel}
+
+\begin{panel}{Aim}
+\begin{itemize}
+  \item First aim of the study
+  \item Second aim
+\end{itemize}
+\end{panel}
+
+\begin{panel}{Method}
+We model the signal as
+\[ y(t) = A\,e^{-\lambda t}\sin(\omega t) + \varepsilon. \]
+Describe the sample, the instruments and the analysis.
+
+\vspace{12pt}
+\centering
+\begin{tikzpicture}[every node/.style={draw=pnavy, very thick, rounded corners=6pt, fill=pcream, minimum height=2.2cm, minimum width=6cm, font=\fontsize{26}{30}\selectfont}]
+  \node (a) at (0,0) {Collect data};
+  \node (b) at (0,-3.4) {Fit the model};
+  \node (c) at (0,-6.8) {Compare};
+  \draw[->, line width=3pt, pcrimson] (a) -- (b);
+  \draw[->, line width=3pt, pcrimson] (b) -- (c);
+\end{tikzpicture}
+\end{panel}
+
+\columnbreak
+
+\begin{panel}{Results}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[width=\linewidth, height=16cm, xlabel={Time (s)}, ylabel={Signal}, grid=major, samples=200, domain=0:10,
+               every axis label/.style={font=\fontsize{30}{36}\selectfont}, tick label style={font=\fontsize{24}{28}\selectfont}, line width=1.5pt]
+    \addplot[very thick, color=pcrimson] {exp(-0.25*x)*sin(deg(2*x))};
+  \end{axis}
+\end{tikzpicture}
+\par\raggedright
+The signal decays at $\lambda \approx 0.25\,\mathrm{s}^{-1}$.
+\end{panel}
+
+\begin{panel}{Key finding}
+\fontsize{38}{48}\selectfont State the single most important result here.
+\end{panel}
+
+\columnbreak
+
+\begin{panel}{Conclusions}
+\begin{itemize}
+  \item What the results show
+  \item What they mean in practice
+  \item What comes next
+\end{itemize}
+\end{panel}
+
+\begin{panel}{References}
+\fontsize{24}{30}\selectfont
+[1] D. E. Knuth, \emph{The \TeX book}. Addison-Wesley, 1984.\\[6pt]
+[2] L. Lamport, \emph{\LaTeX: A Document Preparation System}, 2nd ed. Addison-Wesley, 1994.
+\end{panel}
+
+\begin{panel}{Contact}
+you@example.edu
+\end{panel}
+
+\end{multicols}
+
+\vfill
+\begin{tcolorbox}[enhanced, colback=pcream, colframe=pcream, arc=8pt, boxrule=0pt, left=30pt, right=30pt, top=20pt, bottom=20pt]
+  \fontsize{28}{34}\selectfont\color{pnavy}
+  \textbf{Acknowledgements:} thank your funders and collaborators here.
+  \hfill \textbf{Poster made with LATO}
+\end{tcolorbox}
+\end{document}

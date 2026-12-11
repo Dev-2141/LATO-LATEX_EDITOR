@@ -1,0 +1,1 @@
+{ "name": "Research article", "description": "Abstract, sections, a figure, a table and a bibliography with biber.", "category": "Papers", "engine": "pdflatex", "main": "main.tex", "order": 2 }

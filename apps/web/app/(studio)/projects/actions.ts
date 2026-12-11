@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { type FormState, text } from "@/lib/form-state";
 import { projectNameSchema, uuidSchema } from "@/lib/validation";
 import { allowAttempt } from "@/lib/security/rate-limit";
+import { TEMPLATES } from "@/lib/templates/catalog.generated";
 
 const MAX_PROJECTS = 200;
 
@@ -26,14 +27,55 @@ export async function createProject(_prev: FormState, form: FormData): Promise<F
     return { values: { name: raw }, error: `You've reached the limit of ${MAX_PROJECTS} projects.` };
   }
 
-  // owner_id is filled in by the database from the session, never from the form.
-  const { error } = await supabase.from("projects").insert({ name: name.data });
+  // The template is either a built-in one or one of the user's own projects
+  // marked as a template. owner_id always comes from the session.
+  const choice = text(form, "template", 80) || "blank";
+  let error: { code?: string } | null = null;
+  if (choice.startsWith("mine:")) {
+    const source = uuidSchema.safeParse(choice.slice(5));
+    if (!source.success) return { values: { name: raw }, error: "Choose a template." };
+    ({ error } = await supabase.rpc("copy_project", { p_source: source.data, p_name: name.data }));
+  } else {
+    const tpl = TEMPLATES.find((t) => t.id === choice);
+    if (!tpl) return { values: { name: raw }, error: "Choose a template." };
+    ({ error } = await supabase.rpc("create_project_from_files", {
+      p_name: name.data,
+      p_engine: tpl.engine,
+      p_main: tpl.main,
+      p_files: tpl.files,
+    }));
+  }
   if (error) {
     console.error("[projects] create failed", error.code);
     return { values: { name: raw }, error: "Couldn't create the project. Please try again." };
   }
   revalidatePath("/projects");
   return { success: `“${name.data}” is ready.` };
+}
+
+/** Marks a project as one of your templates (or stops it being one). */
+export async function setTemplate(form: FormData) {
+  const { supabase } = await requireUser();
+  const id = uuidSchema.safeParse(text(form, "id", 64));
+  if (!id.success) return;
+  const on = text(form, "on", 5) === "true";
+  const { error } = await supabase.from("projects").update({ is_template: on }).eq("id", id.data);
+  if (error) console.error("[projects] template toggle failed", error.code);
+  revalidatePath("/projects");
+}
+
+/** Makes a full copy of a project you can read, files and images included. */
+export async function copyProject(form: FormData) {
+  const { supabase, user } = await requireUser();
+  const id = uuidSchema.safeParse(text(form, "id", 64));
+  if (!id.success) return;
+  if (!(await allowAttempt([{ key: `project:create:${user.id}`, max: 30, windowSeconds: 60 * 60 }]))) return;
+  const { data: src } = await supabase.from("projects").select("name").eq("id", id.data).maybeSingle();
+  if (!src) return;
+  const name = `${src.name} (copy)`.slice(0, 120);
+  const { error } = await supabase.rpc("copy_project", { p_source: id.data, p_name: name });
+  if (error) console.error("[projects] copy failed", error.code);
+  revalidatePath("/projects");
 }
 
 async function setBinned(form: FormData, binned: boolean) {

@@ -10,6 +10,7 @@ export function SubmitButton({
   className,
   name,
   value,
+  title,
 }: {
   children: React.ReactNode;
   pendingText?: string;
@@ -17,6 +18,7 @@ export function SubmitButton({
   className?: string;
   name?: string;
   value?: string;
+  title?: string;
 }) {
   const { pending } = useFormStatus();
   return (
@@ -24,6 +26,7 @@ export function SubmitButton({
       type="submit"
       name={name}
       value={value}
+      title={title}
       disabled={pending}
       aria-busy={pending}
       className={cx(buttonStyles[variant], className)}

@@ -1,0 +1,1 @@
+{ "name": "IEEE conference paper", "description": "Two-column IEEEtran layout with author blocks, keywords and IEEE-style references.", "category": "Papers", "engine": "pdflatex", "main": "main.tex", "order": 3 }

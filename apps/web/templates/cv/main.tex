@@ -1,0 +1,73 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[default]{sourcesanspro}
+\usepackage[margin=1.4cm]{geometry}
+\usepackage{xcolor}
+\usepackage{paracol}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{cvaccent}{HTML}{4B0000}
+\definecolor{cvnavy}{HTML}{1B2E3C}
+\definecolor{cvmuted}{HTML}{5A6470}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlist{leftmargin=1.1em, itemsep=1pt, topsep=2pt}
+
+% \cvsection{Heading}
+\newcommand{\cvsection}[1]{\vspace{10pt}{\color{cvaccent}\large\bfseries\MakeUppercase{#1}}\par\vspace{1pt}{\color{cvaccent}\rule{\linewidth}{0.8pt}}\par\vspace{4pt}}
+% \cventry{Role}{Organisation}{Dates}{Place}
+\newcommand{\cventry}[4]{{\bfseries\color{cvnavy}#1}\hfill{\small\color{cvmuted}#3}\par{\itshape #2}\hfill{\small\color{cvmuted}#4}\par\vspace{2pt}}
+
+\begin{document}
+
+{\fontsize{26}{28}\selectfont\bfseries\color{cvnavy}Your Name}\par\vspace{2pt}
+{\large\color{cvaccent}What you do, in a few words}\par
+\vspace{8pt}
+
+\columnratio{0.3}
+\begin{paracol}{2}
+
+\cvsection{Contact}
+\small
+you@example.com\\
++00 000 000 0000\\
+City, Country\\
+\href{https://example.com}{example.com}
+
+\cvsection{Skills}
+\begin{itemize}
+  \item LaTeX and technical writing
+  \item Python, data analysis
+  \item Public speaking
+\end{itemize}
+
+\cvsection{Languages}
+English (fluent)\\
+Second language (good)
+
+\switchcolumn
+
+\cvsection{Experience}
+\cventry{Job title}{Company or lab}{2024 -- now}{City}
+\begin{itemize}
+  \item What you achieved, with a number if you can.
+  \item Another result you are proud of.
+\end{itemize}
+
+\cventry{Earlier job title}{Organisation}{2022 -- 2024}{City}
+\begin{itemize}
+  \item A responsibility and what came of it.
+\end{itemize}
+
+\cvsection{Education}
+\cventry{Degree name}{University}{2018 -- 2022}{City}
+Thesis: \emph{Title of your thesis}.
+
+\cvsection{Projects}
+\cventry{Project name}{Short description}{2023}{}
+One line on what it does and your part in it.
+
+\end{paracol}
+\end{document}

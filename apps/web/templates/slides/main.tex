@@ -1,0 +1,73 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{lato}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+
+\title{Presentation Title}
+\subtitle{A short subtitle}
+\author{Your Name}
+\institute{Your University}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \begin{itemize}
+    \item The question
+    \item What we did
+    \item What we found
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The question}
+  \begin{block}{Main idea}
+    State your central question in one sentence.
+  \end{block}
+  \vspace{1em}
+  Keep each slide to one point, and let the pictures do the talking.
+\end{frame}
+
+\begin{frame}{Two columns}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}
+        \item Text on the left
+        \item \alert{Highlight} the key word
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \draw[latonavy, thick] (0,0) circle (1.2);
+        \fill[latocrimson] (0,0) circle (0.35);
+        \node[latonavy] at (0,-1.6) {A simple diagram};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Results}
+  \centering
+  \begin{tabular}{lcc}
+    \toprule
+    Method & Score & Time \\
+    \midrule
+    Baseline & 0.81 & 12\,s \\
+    Ours & \textbf{0.89} & \textbf{9\,s} \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}[plain]
+  \centering\vfill
+  {\Huge\bfseries\color{latonavy} Thank you}\par\vspace{1em}
+  {\color{latocrimson}Questions?}
+  \vfill
+\end{frame}
+
+\end{document}

@@ -28,28 +28,96 @@ import {
   indentOnInput,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+  type CompletionContext,
+  type CompletionResult,
+} from "@codemirror/autocomplete";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { tags as t } from "@lezer/highlight";
 
 export type InkwellHandle = {
+  /** Shows a document. Each document keeps its own undo history and scroll. */
+  open(docId: string, text: string): void;
+  /** Forgets a document's editor state (after a rename, delete or reload). */
+  forget(docId: string): void;
   getText(): string;
   setText(text: string): void;
   jumpTo(line: number): void;
   focus(): void;
 };
 
+/** What the editor can suggest inside \cite{…}, \input{…} and friends. */
+export type CompletionData = {
+  citeKeys: { key: string; detail?: string }[];
+  texFiles: string[];
+  imageFiles: string[];
+  bibFiles: string[];
+};
+
 export type LineMark = { line: number; level: "error" | "warning" | "info" };
 
 type Props = {
-  initialText: string;
   nonce?: string;
   readOnly?: boolean;
   marks: LineMark[];
+  completions: CompletionData;
   onChange(text: string): void;
   onSave(): void;
   onBuild(): void;
 };
+
+// --- Suggestions: citation keys and project file paths ------------------------
+
+const CITE = /\\(?:[a-zA-Z]*cite[a-zA-Z]*|nocite)\*?(?:\[[^\]]*\]){0,2}\{([^{}]*)$/;
+const INPUT = /\\(input|include|subfile|includeonly)\{([^{}]*)$/;
+const GRAPHIC = /\\includegraphics\*?(?:\[[^\]]*\])?\{([^{}]*)$/;
+const BIB = /\\(?:bibliography|addbibresource)(?:\[[^\]]*\])?\{([^{}]*)$/;
+
+function makeCompletionSource(data: () => CompletionData) {
+  return (ctx: CompletionContext): CompletionResult | null => {
+    const line = ctx.state.doc.lineAt(ctx.pos);
+    const before = line.text.slice(Math.max(0, ctx.pos - line.from - 300), ctx.pos - line.from);
+    const d = data();
+
+    let m = CITE.exec(before);
+    if (m) {
+      // Only the key after the last comma is being typed.
+      const typed = m[1].slice(m[1].lastIndexOf(",") + 1).trimStart();
+      return {
+        from: ctx.pos - typed.length,
+        options: d.citeKeys.map((c) => ({ label: c.key, detail: c.detail, type: "constant" })),
+        validFor: /^[^,}\s]*$/,
+      };
+    }
+    m = INPUT.exec(before);
+    if (m) {
+      const stripTex = m[1] !== "input";
+      return {
+        from: ctx.pos - m[2].length,
+        options: d.texFiles.map((p) => ({ label: stripTex ? p.replace(/\.tex$/, "") : p, type: "text" })),
+        validFor: /^[^}]*$/,
+      };
+    }
+    m = GRAPHIC.exec(before);
+    if (m) {
+      return { from: ctx.pos - m[1].length, options: d.imageFiles.map((p) => ({ label: p, type: "text" })), validFor: /^[^}]*$/ };
+    }
+    m = BIB.exec(before);
+    if (m) {
+      const typed = m[1].slice(m[1].lastIndexOf(",") + 1);
+      return {
+        from: ctx.pos - typed.length,
+        options: d.bibFiles.map((p) => ({ label: p, type: "text" })),
+        validFor: /^[^,}]*$/,
+      };
+    }
+    return null;
+  };
+}
 
 // --- Folding for \begin{x} … \end{x} -----------------------------------------
 
@@ -146,6 +214,10 @@ const inkTheme = EditorView.theme({
   ".cm-panels": { backgroundColor: "#fdf8f7", color: "#1b2e3c", borderColor: "#e6d0ce" },
   ".cm-panels input, .cm-panels button": { fontFamily: "inherit", fontSize: "13px" },
   ".cm-textfield": { border: "1px solid #cfb5b2", borderRadius: "6px", padding: "2px 6px", backgroundColor: "#fff" },
+  ".cm-tooltip": { border: "1px solid #e6d0ce", borderRadius: "10px", backgroundColor: "#fdf8f7", overflow: "hidden" },
+  ".cm-tooltip-autocomplete > ul > li": { padding: "3px 10px", fontFamily: "ui-monospace, monospace", fontSize: "13px" },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "#1b2e3c", color: "#f3e3e2" },
+  ".cm-completionDetail": { marginLeft: "10px", fontStyle: "normal", color: "#7c6f6d", fontFamily: "Inter, sans-serif" },
   ".cm-button": {
     backgroundImage: "none",
     backgroundColor: "#f3e3e2",
@@ -172,12 +244,18 @@ const inkHighlight = HighlightStyle.define([
 export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const states = useRef(new Map<string, EditorState>());
+  const current = useRef<string | null>(null);
   const callbacks = useRef(props);
-  callbacks.current = props;
-
+  // Refreshed every render, read lazily by editor callbacks.
   useEffect(() => {
-    if (!host.current) return;
-    const extensions: Extension[] = [
+    callbacks.current = props;
+  });
+
+  const extensions = useRef<Extension[] | null>(null);
+  const getExtensions = () => {
+    if (extensions.current) return extensions.current;
+    extensions.current = [
       props.nonce ? EditorView.cspNonce.of(props.nonce) : [],
       lineNumbers(),
       highlightActiveLineGutter(),
@@ -193,6 +271,7 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       syntaxHighlighting(inkHighlight),
       bracketMatching(),
       closeBrackets(),
+      autocompletion({ override: [makeCompletionSource(() => callbacks.current.completions)], icons: false }),
       rectangularSelection(),
       crosshairCursor(),
       highlightActiveLine(),
@@ -206,6 +285,7 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
         { key: "Mod-s", preventDefault: true, run: () => (callbacks.current.onSave(), true) },
         { key: "Mod-Enter", preventDefault: true, run: () => (callbacks.current.onBuild(), true) },
         ...closeBracketsKeymap,
+        ...completionKeymap,
         ...defaultKeymap,
         ...searchKeymap,
         ...historyKeymap,
@@ -217,10 +297,12 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
       }),
       EditorView.contentAttributes.of({ "aria-label": "LaTeX source", spellcheck: "false" }),
     ];
-    const v = new EditorView({
-      parent: host.current,
-      state: EditorState.create({ doc: props.initialText, extensions }),
-    });
+    return extensions.current;
+  };
+
+  useEffect(() => {
+    if (!host.current) return;
+    const v = new EditorView({ parent: host.current, state: EditorState.create({ doc: "", extensions: getExtensions() }) });
     view.current = v;
     return () => {
       v.destroy();
@@ -235,6 +317,20 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
   }, [props.marks]);
 
   useImperativeHandle(ref, () => ({
+    open(docId: string, text: string) {
+      const v = view.current;
+      if (!v) return;
+      if (current.current === docId) return;
+      if (current.current) states.current.set(current.current, v.state);
+      const saved = states.current.get(docId);
+      v.setState(saved ?? EditorState.create({ doc: text, extensions: getExtensions() }));
+      current.current = docId;
+      v.dispatch({ effects: setMarks.of(callbacks.current.marks) });
+    },
+    forget(docId: string) {
+      states.current.delete(docId);
+      if (current.current === docId) current.current = null;
+    },
     getText: () => view.current?.state.doc.toString() ?? "",
     setText(text: string) {
       const v = view.current;

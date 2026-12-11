@@ -4,7 +4,8 @@ import { CreateProjectForm } from "@/components/create-project-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Alert, buttonStyles, cx } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { binProject, restoreProject } from "./actions";
+import { TEMPLATES } from "@/lib/templates/catalog.generated";
+import { binProject, copyProject, restoreProject, setTemplate } from "./actions";
 
 export const metadata: Metadata = { title: "Projects" };
 
@@ -16,22 +17,31 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   const inBin = params.view === "bin";
   const { supabase, user } = await requireUser();
 
-  const base = supabase.from("projects").select("id, name, owner_id, created_at, updated_at, deleted_at");
+  const base = supabase.from("projects").select("id, name, owner_id, created_at, updated_at, deleted_at, is_template");
   const listQuery = (inBin ? base.not("deleted_at", "is", null) : base.is("deleted_at", null))
     .order(inBin ? "deleted_at" : "updated_at", { ascending: false })
     .limit(200);
 
-  const [{ data: projects, error }, { count: binCount }] = await Promise.all([
+  const [{ data: projects, error }, { count: binCount }, { data: myTemplates }] = await Promise.all([
     listQuery,
     supabase.from("projects").select("id", { count: "exact", head: true }).not("deleted_at", "is", null),
+    supabase
+      .from("projects")
+      .select("id, name")
+      .eq("is_template", true)
+      .eq("owner_id", user.id)
+      .is("deleted_at", null)
+      .order("name")
+      .limit(50),
   ]);
+  const builtins = TEMPLATES.map(({ id, name, description, category }) => ({ id, name, description, category }));
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl font-semibold tracking-tight">Projects</h1>
-          <p className="mt-1 text-muted">Each project holds the source of one document.</p>
+          <p className="mt-1 text-muted">Each project holds one document: its files, images and bibliography.</p>
         </div>
         <div className="flex glass rounded-xl border border-white/60 p-1 text-sm ring-1 ring-line/60" role="tablist">
           <Link
@@ -59,7 +69,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
 
       {!inBin ? (
         <div className="rounded-3xl p-6 glass border border-white/60 ring-1 ring-line/60 shadow-lg shadow-ink-soft/[0.06]">
-          <CreateProjectForm />
+          <CreateProjectForm builtins={builtins} mine={myTemplates ?? []} />
         </div>
       ) : (
         <p className="text-sm text-muted">
@@ -83,8 +93,13 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                 <Link href={inBin ? "/projects?view=bin" : `/projects/${p.id}`} tabIndex={-1} aria-hidden="true" className="mb-4 flex h-24 items-center justify-center rounded-2xl bg-linear-to-br from-accent-wash via-paper to-line/60 font-mono text-xs text-ink-soft/70">
                   \begin{"{document}"}
                 </Link>
-                <h2 className="truncate font-display text-xl font-semibold" title={p.name}>
-                  {p.name}
+                <h2 className="flex items-center gap-2 font-display text-xl font-semibold" title={p.name}>
+                  <span className="truncate">{p.name}</span>
+                  {p.is_template ? (
+                    <span className="shrink-0 rounded-full bg-accent-wash px-2 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-accent">
+                      Template
+                    </span>
+                  ) : null}
                 </h2>
                 <p className="mt-1 text-xs text-muted">
                   {purgeOn
@@ -92,7 +107,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                     : `Created ${dateFmt.format(new Date(p.created_at))}`}
                   {p.owner_id === user.id ? " · Owner" : ""}
                 </p>
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-4">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
                   {inBin ? (
                     <form action={restoreProject}>
                       <input type="hidden" name="id" value={p.id} />
@@ -105,6 +120,21 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                       <Link href={`/projects/${p.id}`} className={`${buttonStyles.primary} px-3.5 py-1.5`}>
                         Open
                       </Link>
+                      <form action={copyProject} className="mr-auto">
+                        <input type="hidden" name="id" value={p.id} />
+                        <SubmitButton variant="ghost" pendingText="Copying…" className="px-3 py-1.5">
+                          Copy
+                        </SubmitButton>
+                      </form>
+                      {p.owner_id === user.id ? (
+                        <form action={setTemplate}>
+                          <input type="hidden" name="id" value={p.id} />
+                          <input type="hidden" name="on" value={p.is_template ? "false" : "true"} />
+                          <SubmitButton variant="ghost" pendingText="Saving…" className="px-3 py-1.5" title={p.is_template ? "Stop offering this project as a template" : "Offer this project as a starting point for new ones"}>
+                            {p.is_template ? "Unmark" : "As template"}
+                          </SubmitButton>
+                        </form>
+                      ) : null}
                       {p.owner_id === user.id ? (
                         <form action={binProject}>
                           <input type="hidden" name="id" value={p.id} />

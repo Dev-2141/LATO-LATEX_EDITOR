@@ -1,0 +1,1 @@
+{ "name": "Thesis", "description": "Title page, abstract, chapters in their own files, appendix, list of figures and a bibliography.", "category": "Long documents", "engine": "pdflatex", "main": "main.tex", "order": 4 }

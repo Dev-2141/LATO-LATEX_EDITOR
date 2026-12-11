@@ -1,4 +1,4 @@
-# LATO security notes (Phase 1)
+# LATO security notes (Phase 2)
 
 No software can promise zero vulnerabilities. LATO uses defence in depth:
 each layer assumes the one in front of it has failed.
@@ -51,8 +51,10 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
   only read and write inside the build folder (`openin_any=p`,
   `openout_any=p`): no absolute paths, no `..`.
 - **The process:** a fresh folder per build, deleted afterwards; a time limit
-  (60 s) that kills the whole process group; one build at a time; file count,
-  file size and total size caps; a minimal environment with no secrets.
+  (240 s) that kills the whole process group; one build at a time with at
+  most 3 waiting (more get a "busy" reply); 2,000 files, 25 MB per file,
+  400 MB per request and 100 MB per PDF (a bigger PDF is reported in plain
+  words, not silently dropped); a minimal environment with no secrets.
 - **The container:** non-root user, read-only filesystem, all Linux
   capabilities dropped, `no-new-privileges`, 2 GB memory, 1 CPU, 256
   processes, and an internal Docker network with **no internet access**.
@@ -70,6 +72,22 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
   stale tab can't overwrite newer work; the user chooses what to keep.
 - Files are limited to 2 MB and a safe set of path characters; only owners
   and editors can write (RLS), viewers can read.
+
+## Uploads and files
+- The upload route checks the session, 2-step status, same origin, the
+  user's role (owner or editor) and a rate limit (300 files per 10 minutes,
+  50 per request). The request body is read with a hard 60 MB cap.
+- Names are cleaned and paths checked (no `..`, no absolute paths, a safe
+  character set). Only known extensions are accepted, and binary files must
+  start with the right magic bytes, so a renamed script is refused.
+- Binary files are stored as content-addressed blobs in Postgres
+  (`project_blobs`). The database recomputes the SHA-256 itself, enforces
+  25 MB per blob and 500 MB per project, and RLS limits reads to members.
+- Downloads are served with `nosniff`, `Content-Security-Policy:
+  default-src 'none'; sandbox` and same-origin resource policy; only images
+  display inline, everything else is a download.
+- The main file can't be binned and must stay a `.tex` file. Binned files are
+  purged after 30 days by a scheduled job.
 
 ## Known limits, planned for later phases
 - Builds from different users share one Forge container one at a time.

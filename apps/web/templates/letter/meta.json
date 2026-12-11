@@ -1,0 +1,1 @@
+{ "name": "Formal letter", "description": "A tidy letter with your address, the recipient, date, subject and signature.", "category": "Personal", "engine": "pdflatex", "main": "main.tex", "order": 8 }

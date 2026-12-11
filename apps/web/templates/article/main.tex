@@ -1,0 +1,74 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\usepackage[hidelinks]{hyperref}
+\addbibresource{references.bib}
+
+\title{A Clear Title That Says What You Found}
+\author{Your Name\\ \small Your Department, Your University}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+One paragraph that states the problem, what you did, what you found and why
+it matters. Keep it short enough to read in half a minute.
+\end{abstract}
+
+\section{Introduction}
+Introduce the question and why it is worth answering. Earlier work is cited
+like this~\cite{knuth1984,lamport1994}.
+
+\section{Method}
+Describe what you did so that someone else could repeat it. Equations are
+numbered automatically:
+\begin{equation}
+  \hat{y} = \arg\min_{y} \sum_{i=1}^{n} \left( x_i - y \right)^2 .
+  \label{eq:mean}
+\end{equation}
+Equation~\eqref{eq:mean} is the mean of the samples.
+
+\section{Results}
+Figure~\ref{fig:sketch} is drawn with TikZ, so it needs no image file.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[scale=1.1]
+    \draw[->] (0,0) -- (5.2,0) node[right] {$x$};
+    \draw[->] (0,0) -- (0,3.2) node[above] {$y$};
+    \draw[thick, blue!60!black, domain=0:5, smooth] plot (\x, {0.1*\x*\x + 0.3});
+    \foreach \x/\y in {0.5/0.4, 1.5/0.6, 2.5/1.0, 3.5/1.6, 4.5/2.4}
+      \fill[red!60!black] (\x,\y) circle (1.8pt);
+  \end{tikzpicture}
+  \caption{Measurements (dots) and the fitted curve.}
+  \label{fig:sketch}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{A tidy table made with \texttt{booktabs}.}
+  \label{tab:results}
+  \begin{tabular}{lrr}
+    \toprule
+    Condition & Mean & Std.\ dev. \\
+    \midrule
+    Control   & 12.4 & 1.9 \\
+    Treatment & 15.1 & 2.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+Say what the results mean, and what should happen next.
+
+\printbibliography
+
+\end{document}

@@ -32,6 +32,18 @@ LATO/
 > `lib/supabase/middleware.ts`, is now filled in. Delete the old root
 > `middleware.ts` if it is still there: Next.js refuses to start with both.
 
+## What Phase 2 adds
+
+| Area | What works |
+| --- | --- |
+| Binder (files) | Folders, new files, rename, drag to move, a main-file picker, a "Deleted files" bin with restore (purged after 30 days) |
+| Uploads | Drag files in or use the upload button: images (PNG, JPG, PDF), fonts, `.bib`, `.sty`, `.cls`, `.bst` and other TeX text files. Each file is checked by its contents, not just its name |
+| Starter shelf | 8 built-in starters (blank, article, IEEE conference, thesis, CV, Beamer slides, A1 poster, letter), plus any of your own projects marked "As template"; projects can be copied |
+| Bib desk | BibTeX and biber; `\cite` suggests keys from every `.bib` in the project, and `\input`, `\include`, `\includegraphics` and `\bibliography` suggest file names |
+| Big documents | A 180-page thesis with 40 figures builds in about 22 s |
+
+Limits: 2 MB per text file, 25 MB per binary file, 2,000 files and 500 MB per project, 4 minutes per build, PDFs up to 100 MB.
+
 ## What Phase 1 adds
 
 | Area | What works |

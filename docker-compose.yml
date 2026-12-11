@@ -13,7 +13,7 @@ services:
     build: ./apps/forge
     environment:
       FORGE_SECRET: ${FORGE_SECRET:?Set FORGE_SECRET (openssl rand -hex 32)}
-      FORGE_TIMEOUT_MS: "60000"
+      FORGE_TIMEOUT_MS: "240000"
     networks: [forge-net]
     read_only: true
     tmpfs:

@@ -1,0 +1,36 @@
+\documentclass[11pt,a4paper,twoside,openright]{book}
+\usepackage{style/lato-thesis}
+\addbibresource{references.bib}
+
+% ---- Your details (used on the title page) ---------------------------------
+\newcommand{\thesistitle}{The Title of Your Thesis}
+\newcommand{\thesisauthor}{Your Name}
+\newcommand{\thesisdegree}{Master of Science in Your Subject}
+\newcommand{\thesisschool}{Your University}
+\newcommand{\thesissupervisor}{Prof.\ Supervisor Name}
+\newcommand{\thesisdate}{\monthname\ \the\year}
+
+\begin{document}
+
+\frontmatter
+\input{frontmatter/titlepage}
+\input{frontmatter/abstract}
+\input{frontmatter/acknowledgements}
+\tableofcontents
+\listoffigures
+\listoftables
+
+\mainmatter
+\include{chapters/introduction}
+\include{chapters/background}
+\include{chapters/method}
+\include{chapters/results}
+\include{chapters/conclusion}
+
+\appendix
+\include{appendix/appendix-a}
+
+\backmatter
+\printbibliography[heading=bibintoc]
+
+\end{document}

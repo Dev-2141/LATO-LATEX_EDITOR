@@ -1,0 +1,1 @@
+{ "name": "CV / résumé", "description": "A clean one-page CV with a sidebar for contact details and skills.", "category": "Personal", "engine": "pdflatex", "main": "main.tex", "order": 5 }

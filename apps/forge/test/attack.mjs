@@ -136,6 +136,39 @@ await check("Forge is free again after a timeout", async () => {
   assert(r.status === 200 && r.json.ok, `status ${r.status}`);
 });
 
+// --- Phase 2: images, queue ---------------------------------------------
+await check("a project with an image and subfolders builds", async () => {
+  // A 1x1 PNG.
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const r = await call({
+    main: "main.tex",
+    engine: "pdflatex",
+    files: [
+      { path: "main.tex", content: doc("\\input{chapters/a}\\includegraphics[width=2cm]{figures/dot.png}", "\\usepackage{graphicx}\n") },
+      { path: "chapters/a.tex", content: "Chapter A." },
+      { path: "figures/dot.png", content: png, encoding: "base64" },
+    ],
+  });
+  assert(r.status === 200 && r.json.ok, `status ${r.status} ok=${r.json?.ok}`);
+});
+
+await check("a binary file can't use a traversal path", async () => {
+  const r = await call({ main: "main.tex", engine: "pdflatex", files: [{ path: "main.tex", content: doc("x") }, { path: "../../x.png", content: "AAAA", encoding: "base64" }] });
+  assert(r.status === 400, `status ${r.status}`);
+});
+
+await check("builds queue instead of failing when two arrive together", async () => {
+  const [a, b] = await Promise.all([call(job(doc("first"))), call(job(doc("second")))]);
+  assert(a.status === 200 && b.status === 200 && a.json.ok && b.json.ok, `statuses ${a.status} ${b.status}`);
+});
+
+await check("too many files are refused", async () => {
+  const files = Array.from({ length: 2001 }, (_, i) => ({ path: `f${i}.tex`, content: "x" }));
+  files[0] = { path: "main.tex", content: doc("x") };
+  const r = await call({ main: "main.tex", engine: "pdflatex", files });
+  assert(r.status === 400, `status ${r.status}`);
+});
+
 // --- request validation --------------------------------------------------
 await check("path traversal in a file name is rejected", async () => {
   const r = await call({ main: "main.tex", engine: "pdflatex", files: [{ path: "../x.tex", content: "x" }, { path: "main.tex", content: doc("x") }] });

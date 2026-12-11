@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getBlobs, getProject, listFiles, textContents } from "@/lib/data/project-files";
-import { cacheGet, cachePut } from "@/lib/files/blob-cache";
+import { getProject, listFiles, textContents } from "@/lib/data/project-files";
+import { loadBlobs } from "@/lib/files/load-blobs";
 import { ForgeError, forgeCompile, type ForgeFile } from "@/lib/forge";
 import { parseTexLog } from "@/lib/tex/log-parser";
 import { apiFail as fail, apiUser } from "@/lib/security/api-user";
@@ -40,22 +40,8 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/project
 
   // Images and other binaries: from the cache when we can, else the database.
   const binaries = files.filter((f) => f.kind === "binary" && f.blobSha);
-  const needed = [...new Set(binaries.map((f) => f.blobSha!))];
-  const blobs = new Map<string, string>();
-  const missing: string[] = [];
-  for (const sha of needed) {
-    const hit = cacheGet(project.id, sha);
-    if (hit) blobs.set(sha, hit);
-    else missing.push(sha);
-  }
-  for (let i = 0; i < missing.length; i += 8) {
-    const batch = await getBlobs(supabase, project.id, missing.slice(i, i + 8));
-    if (!batch) return fail(500, "Couldn't read the project's images.");
-    for (const b of batch) {
-      blobs.set(b.sha256, b.b64);
-      cachePut(project.id, b.sha256, b.b64);
-    }
-  }
+  const blobs = await loadBlobs(supabase, project.id, binaries.map((f) => f.blobSha!));
+  if (!blobs) return fail(500, "Couldn't read the project's images.");
 
   const forgeFiles: ForgeFile[] = texts.map((t) => ({ path: t.path, content: t.content }));
   let total = forgeFiles.reduce((n, f) => n + f.content.length, 0);

@@ -12,6 +12,7 @@ import { buttonStyles, cx } from "../ui";
 import { Binder, type BinderFile, type BinnedItem } from "./binder";
 import { Inkwell, type CompletionData, type InkwellHandle, type LineMark } from "./inkwell";
 import { Lens } from "./lens";
+import { TimeRewind } from "./time-rewind";
 
 type Props = {
   nonce?: string;
@@ -71,6 +72,8 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [bibTick, setBibTick] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyTick, setHistoryTick] = useState(0);
   const splitBox = useRef<HTMLDivElement>(null);
   const leftPane = useRef<HTMLDivElement>(null);
 
@@ -105,6 +108,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           doc.version = res.version;
           doc.saved = text;
           setSaveError(null);
+          setHistoryTick((n) => n + 1);
           setState(id, doc.current === text ? "saved" : "dirty");
           return true;
         }
@@ -227,6 +231,60 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     const first = initialFiles.find((f) => f.path === project.mainFile);
     if (first) editor.current?.open(first.id, docs.current.get(first.id)?.current ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // --- Time Rewind ------------------------------------------------------------
+
+  const onFileRestored = useCallback(
+    (file: FileMeta, content: string | null, version: number | null) => {
+      setFiles((fs) => (fs.some((f) => f.id === file.id) ? fs.map((f) => (f.id === file.id ? file : f)) : [...fs, file]));
+      if (content !== null && version !== null) {
+        docs.current.set(file.id, { saved: content, current: content, version });
+        setState(file.id, "saved");
+      }
+      const wasActive = activeIdRef.current === file.id;
+      setActiveId(file.id);
+      activeIdRef.current = file.id;
+      if (file.kind === "text" && content !== null) {
+        // Same file on screen: replace its text in place, so Ctrl+Z can undo the restore.
+        if (wasActive) editor.current?.setText(content);
+        else {
+          editor.current?.forget(file.id);
+          editor.current?.open(file.id, content);
+        }
+      }
+      setHistoryTick((n) => n + 1);
+      setBin(null);
+      setToast(`Restored ${file.path}. The text you replaced is still in its history.`);
+    },
+    [setState],
+  );
+
+  const getCurrentText = useCallback((fileId: string) => docs.current.get(fileId)?.current ?? null, []);
+
+  const onProjectRestored = useCallback((labelName: string) => {
+    try {
+      sessionStorage.setItem("lato-toast", `Restored the whole project to "${labelName}". Everything before the restore is still in history.`);
+    } catch {
+      /* storage blocked: skip the note */
+    }
+    window.location.reload();
+  }, []);
+
+  // A note left by a whole-project restore just before the page reloaded.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const note = sessionStorage.getItem("lato-toast");
+        if (note) {
+          sessionStorage.removeItem("lato-toast");
+          setToast(note);
+        }
+      } catch {
+        /* storage blocked */
+      }
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   // --- Building ---------------------------------------------------------------
@@ -603,6 +661,22 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           </label>
           <button
             type="button"
+            onClick={() => {
+              setHistoryOpen((o) => !o);
+              setMobileTab("pdf");
+            }}
+            aria-pressed={historyOpen}
+            title="Time Rewind: file history and labelled versions"
+            className={cx(buttonStyles.ghost, "px-3 py-2", historyOpen && "border-accent/40 bg-accent-wash/70 text-accent")}
+          >
+            <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6M3.5 3.5v3.2h3.2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M10 6.5V10l2.5 1.5" strokeLinecap="round" />
+            </svg>
+            <span className="hidden sm:inline">History</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void runBuild()}
             disabled={build.kind === "building"}
             className={cx(buttonStyles.accent, "px-4 py-2")}
@@ -746,10 +820,28 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           />
 
           <section
-            aria-label="Lens PDF preview"
+            aria-label={historyOpen ? "Time Rewind" : "Lens PDF preview"}
             className={cx("min-w-0 flex-1 flex-col md:flex", mobileTab === "pdf" ? "flex" : "hidden")}
           >
-            <Lens pdf={pdf} fileName={`${project.name.replace(/[^\w.-]+/g, "_").slice(0, 60) || "lato"}.pdf`} building={build.kind === "building"} />
+            <div className={cx("min-h-0 flex-1 flex-col", historyOpen ? "hidden" : "flex")}>
+              <Lens pdf={pdf} fileName={`${project.name.replace(/[^\w.-]+/g, "_").slice(0, 60) || "lato"}.pdf`} building={build.kind === "building"} />
+            </div>
+            {historyOpen ? (
+              <div className="glass min-h-0 flex-1">
+                <TimeRewind
+                  projectId={project.id}
+                  file={active}
+                  getCurrentText={getCurrentText}
+                  canEdit={canEdit}
+                  isOwner={isOwner}
+                  refreshKey={historyTick}
+                  beforeRestore={saveAll}
+                  onFileRestored={onFileRestored}
+                  onProjectRestored={onProjectRestored}
+                  onClose={() => setHistoryOpen(false)}
+                />
+              </div>
+            ) : null}
           </section>
         </div>
       </div>

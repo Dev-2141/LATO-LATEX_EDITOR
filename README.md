@@ -32,6 +32,16 @@ LATO/
 > `lib/supabase/middleware.ts`, is now filled in. Delete the old root
 > `middleware.ts` if it is still there: Next.js refuses to start with both.
 
+## What Phase 3 adds
+
+| Area | What works |
+| --- | --- |
+| Time Rewind | Every file keeps its full history: one entry per 5 minutes of editing, plus every rename, delete and restore, with who did it. Open **History** in the editor to see what changed in each step, compare any version with the text now, and restore it in one click. A restore is itself kept in history, so it can be undone |
+| Labelled versions | Name the project as it is now ("Sent to supervisor"). Later, download exactly that version as a .zip, or bring every file back to it: files added since go to the bin, deleted ones come back, the main file is reset |
+| Zip download | Any project, or any labelled version, as a .zip |
+| Project bin | Deleted projects stay restorable for 30 days (since Phase 0) |
+| Vault | Encrypted nightly backups of the whole database (accounts, projects, files, images, history), each followed by an automatic restore drill that proves the backup can be restored |
+
 ## What Phase 2 adds
 
 | Area | What works |
@@ -117,6 +127,38 @@ Environment variables (server-only, never sent to the browser):
    built-in sender only delivers to your Supabase team's addresses and a few
    emails an hour.
 
+## Vault backups
+
+Uploads live inside Postgres, so one database backup holds everything users
+have entered. The `vault` service makes one every night, encrypts it with
+[age](https://age-encryption.org), and straight away restores it into a
+throwaway database inside the container and checks every table's row count
+and fingerprint against the manifest taken when the backup was made. The
+result of each drill is appended to `backups/drill-log.txt`.
+
+One-time setup:
+
+```bash
+cp vault.env.example vault.env                  # fill in LATO_DB_URL
+mkdir -p vault-keys
+docker compose --profile vault build vault
+docker compose --profile vault run --rm --entrypoint age-keygen vault > vault-keys/lato.key
+grep 'public key' vault-keys/lato.key           # put the age1... value in vault.env
+docker compose --profile vault up -d vault      # backs up now, then nightly
+docker compose logs vault                       # "DRILL PASS ..." means it worked
+```
+
+Keep a second copy of `vault-keys/lato.key` offline (a USB stick or a
+password manager). Without it the backups can't be decrypted. Point
+`LATO_BACKUP_HOST_DIR` at a folder that syncs off this machine (for example
+OneDrive) to get the off-site copy.
+
+The same scripts work without Docker: `scripts/vault/backup.sh` and
+`scripts/vault/drill.sh` (see the comments at the top of each). To restore for
+real, decrypt with `age -d -i lato.key lato-….tar.age | tar -x`, then load
+`dump.sql.gz` into a fresh Postgres 17 that has been prepared with
+`scripts/vault/prep.sql`.
+
 ## Checks
 
 ```bash
@@ -129,9 +171,15 @@ builds real documents with all three engines and tries 15 hostile ones
 (shell escape, reading `/etc/passwd`, writing outside the folder, endless
 loops, path tricks, forged or replayed requests). All must pass.
 
-Run `supabase/tests/rls_test.sql` in the SQL editor: it creates two throwaway
-users, proves neither can read or change the other's rows, and rolls
-everything back. It ends with `ROLLBACK_OK` when all checks pass.
+Run `supabase/tests/rls_test.sql` and `supabase/tests/files_test.sql` in the
+SQL editor: they create throwaway users, prove nobody can read or change
+another person's projects, files, images or history, exercise the bin,
+labels and restores, and roll everything back. Each ends with `ROLLBACK_OK`
+when all checks pass.
+
+The same tests run on a plain local Postgres with no Supabase account:
+`supabase/local/reset.sh` builds a test database from `supabase/local/stub.sql`
+(stand-ins for Supabase's roles and auth functions) plus every migration.
 
 ## Host it
 

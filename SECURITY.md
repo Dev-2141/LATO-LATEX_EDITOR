@@ -1,4 +1,4 @@
-# LATO security notes (Phase 2)
+# LATO security notes (Phase 3)
 
 No software can promise zero vulnerabilities. LATO uses defence in depth:
 each layer assumes the one in front of it has failed.
@@ -88,6 +88,22 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
   display inline, everything else is a download.
 - The main file can't be binned and must stay a `.tex` file. Binned files are
   purged after 30 days by a scheduled job.
+
+## History and backups
+- File history (`file_revisions`) is written only by a database trigger.
+  Users have no insert, update or delete rights on it, so history can't be
+  forged or erased through the app; members can read it, outsiders can't.
+- Labels pin the newest revision id and seal open revisions, so later edits
+  can never change what a label points to. Only owners can remove a label;
+  removing one never deletes history.
+- Restoring a file or a whole project writes new revisions; nothing is
+  overwritten. Whole-project restore checks the caller is an owner or editor
+  (and has passed 2-step sign-in when it is on) before it does anything.
+- Blobs that history still refers to are kept when binned files are purged.
+- Backups are encrypted with age before they touch the disk; the private key
+  is only needed to restore. The drill restores into a throwaway database
+  that only listens on a local socket inside the container, and refuses to
+  run against a Supabase address.
 
 ## Known limits, planned for later phases
 - Builds from different users share one Forge container one at a time.

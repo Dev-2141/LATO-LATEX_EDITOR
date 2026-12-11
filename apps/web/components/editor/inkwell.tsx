@@ -241,6 +241,20 @@ const inkHighlight = HighlightStyle.define([
 
 // ----------------------------------------------------------------------------
 
+/**
+ * The nonce the page's Content Security Policy was sent with. After a
+ * client-side navigation the server renders a fresh nonce, but the browser
+ * still enforces the policy of the first page load, so take the nonce from
+ * a script already on the page and use the prop only as a fallback.
+ */
+function cspNonce(fallback?: string) {
+  if (typeof document !== "undefined") {
+    const fromPage = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce;
+    if (fromPage) return fromPage;
+  }
+  return fallback;
+}
+
 export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -256,7 +270,7 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
   const getExtensions = () => {
     if (extensions.current) return extensions.current;
     extensions.current = [
-      props.nonce ? EditorView.cspNonce.of(props.nonce) : [],
+      cspNonce(props.nonce) ? EditorView.cspNonce.of(cspNonce(props.nonce)!) : [],
       lineNumbers(),
       highlightActiveLineGutter(),
       highlightSpecialChars(),
@@ -307,6 +321,9 @@ export const Inkwell = forwardRef<InkwellHandle, Props>(function Inkwell(props, 
     return () => {
       v.destroy();
       view.current = null;
+      // A new view starts empty, so nothing is "open" in it yet (this also
+      // keeps React's development double-mount from showing a blank file).
+      current.current = null;
     };
     // The editor is created once; later prop changes go through the handle.
     // eslint-disable-next-line react-hooks/exhaustive-deps

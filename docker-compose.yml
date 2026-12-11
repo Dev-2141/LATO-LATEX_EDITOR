@@ -1,4 +1,5 @@
-# LATO local stack: the web app and the Forge compile worker.
+# LATO local stack: the web app, the Forge compile worker and (optionally)
+# the Vault backup service.
 # Supabase is hosted for now (set SUPABASE_URL etc. in apps/web/.env.local).
 #
 #   cp apps/web/.env.example apps/web/.env.local   # fill it in
@@ -51,6 +52,31 @@ services:
     depends_on:
       forge:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Vault: nightly encrypted backup of the database plus an automatic restore
+  # drill. Optional; start it with:  docker compose --profile vault up -d
+  # Setup (once): see "Vault backups" in README.md.
+  vault:
+    profiles: [vault]
+    build:
+      context: .
+      dockerfile: apps/vault/Dockerfile
+    env_file: ./vault.env
+    environment:
+      LATO_BACKUP_DIR: /backups
+      LATO_AGE_IDENTITY: /run/secrets/lato-age.key
+    volumes:
+      - ${LATO_BACKUP_HOST_DIR:-./backups}:/backups
+      - ${LATO_AGE_KEY_FILE:-./vault-keys/lato.key}:/run/secrets/lato-age.key:ro
+    networks: [public-net]
+    read_only: true
+    tmpfs:
+      - /tmp:size=4g,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
     restart: unless-stopped
 
 networks:

@@ -1,0 +1,4 @@
+# Only the vault image builds from the repository root.
+*
+!scripts/vault/
+!apps/vault/

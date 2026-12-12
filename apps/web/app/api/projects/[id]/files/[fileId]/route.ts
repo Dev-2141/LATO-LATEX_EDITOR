@@ -25,13 +25,13 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/projects
   const name = file.path.split("/").pop() ?? "file";
   const safeName = name.replace(/[^A-Za-z0-9._ -]/g, "_");
   const headers = new Headers({
-    "cache-control": "private, max-age=0, must-revalidate",
+    // Never kept on disk: on a shared computer, project files must not stay
+    // behind in the browser cache after sign-out.
+    "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     "content-security-policy": "default-src 'none'; sandbox",
     "cross-origin-resource-policy": "same-origin",
-    etag: `"${file.blobSha ?? file.version}"`,
   });
-  if (request.headers.get("if-none-match") === headers.get("etag")) return new Response(null, { status: 304, headers });
 
   if (file.kind === "text") {
     const { data } = await supabase.from("project_files").select("content").eq("id", file.id).maybeSingle();

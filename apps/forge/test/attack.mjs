@@ -212,6 +212,32 @@ await check("missing signature is rejected", async () => {
   assert(r.status === 401, `status ${r.status}`);
 });
 
+// --- resource exhaustion (per-build kernel limits) ------------------------
+await check("a build that tries to fill the disk is stopped and Forge stays up", async () => {
+  const line = "x".repeat(1000);
+  const body = `\\newwrite\\f\\immediate\\openout\\f=big.txt\\count255=0
+\\loop\\immediate\\write\\f{${line}}\\advance\\count255 by 1\\ifnum\\count255<450000\\repeat
+\\immediate\\closeout\\f done`;
+  const r = await call(job(doc(body)));
+  assert(r.status === 200, `status ${r.status}`);
+  assert(!r.json.ok, "the 450 MB file was written");
+  const h = await fetch(new URL("/health", URL_BASE)).then((x) => x.json());
+  assert(h.ok, "Forge died");
+  const again = await call(job(doc("Still fine.")));
+  assert(again.json?.ok, "next build failed");
+});
+
+await check("a build that tries to eat all memory is stopped and Forge stays up", async () => {
+  const body = "\\directlua{local t={} for i=1,4000000 do t[i]=string.rep('x',1000)..i end}";
+  const r = await call(job(doc(body), { engine: "lualatex" }));
+  assert(r.status === 200, `status ${r.status}`);
+  assert(!r.json.ok, "the 4 GB table was built");
+  const h = await fetch(new URL("/health", URL_BASE)).then((x) => x.json());
+  assert(h.ok, "Forge died");
+  const again = await call(job(doc("Still fine.")));
+  assert(again.json?.ok, "next build failed");
+});
+
 const failed = results.filter((r) => !r[0]);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 process.exit(failed.length ? 1 : 0);

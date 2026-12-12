@@ -103,7 +103,21 @@ function readBody(req) {
 
 function run(cmd, args, cwd) {
   return new Promise((resolveRun) => {
-    const child = spawn(cmd, args, {
+    // Per-build kernel limits on top of the container's: no single build can
+    // fill the disk (one file at most 300 MB), eat all memory (1.5 GB address
+    // space per process, under the container's 2 GB so the OOM killer never
+    // picks the server), spin the CPU past its time, or open endless files.
+    const limited = [
+      `--fsize=${300 * 1024 * 1024}`,
+      `--as=${1536 * 1024 * 1024}`,
+      `--cpu=${Math.ceil(TIMEOUT_MS / 1000) + 10}`,
+      "--nofile=512",
+      "--core=0",
+      "--",
+      cmd,
+      ...args,
+    ];
+    const child = spawn("prlimit", limited, {
       cwd,
       detached: true, // own process group, so a timeout kills every child
       stdio: ["ignore", "pipe", "pipe"],

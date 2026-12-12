@@ -49,7 +49,10 @@ export async function POST(request: NextRequest) {
   skipped.unshift(...unpacked.skipped);
   const texts = ready.filter((f): f is ReadyFile & { kind: "text" } => f.kind === "text");
   const main = guessMain(ready) ?? texts.find((f) => f.path.endsWith(".tex"))?.path ?? null;
-  if (!main) return fail(400, "There's no .tex file in that archive.");
+  if (!main) {
+    const why = skipped.slice(0, 3).map((x) => `${x.path} (${x.reason})`).join(", ");
+    return fail(400, why ? `There's no usable .tex file in that archive. Left out: ${why}.` : "There's no .tex file in that archive.");
+  }
   const mainFile = texts.find((f) => f.path === main)!;
 
   const fallbackName = archive.name.replace(/\.zip$/i, "").replace(/[-_]+/g, " ").trim() || "Imported project";

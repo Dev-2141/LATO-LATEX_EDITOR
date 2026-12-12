@@ -1,31 +1,21 @@
 import Link from "next/link";
 
-export function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" aria-hidden="true" className={className}>
-      <rect width="64" height="64" rx="14" className="fill-accent" />
-      <path
-        d="M20 14v30h24"
-        fill="none"
-        className="stroke-paper"
-        strokeWidth="6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="44" cy="20" r="6" className="fill-paper" />
-    </svg>
-  );
+/* eslint-disable @next/next/no-img-element -- small static logo, plain <img> keeps the strict CSP simple */
+
+export function LogoMark({ className = "h-9 w-auto" }: { className?: string }) {
+  return <img src="/logo.png" alt="" aria-hidden="true" width={474} height={327} className={className} />;
 }
 
 export function Logo({ href = "/", onDark = false }: { href?: string; onDark?: boolean }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-2.5 rounded-md" aria-label="LATO home">
-      <LogoMark />
-      <span
-        className={`font-display text-2xl font-semibold tracking-tight ${onDark ? "text-paper" : "text-ink"}`}
-      >
-        LATO
-      </span>
+    <Link href={href} className="inline-flex items-center rounded-md" aria-label="LATO home">
+      <img
+        src={onDark ? "/logo-cream.png" : "/logo.png"}
+        alt="LATO"
+        width={474}
+        height={327}
+        className="h-12 w-auto"
+      />
     </Link>
   );
 }

@@ -1418,7 +1418,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       {/* Top bar */}
       <header className="relative z-20 flex h-14 shrink-0 items-center gap-3 border-b border-white/50 bg-paper/60 px-3 backdrop-blur-xl sm:px-4">
         <Link href="/projects" className="flex items-center gap-2 rounded-lg p-1 hover:bg-line/50" aria-label="Back to projects">
-          <LogoMark className="h-7 w-7" />
+          <LogoMark className="h-9 w-auto" />
         </Link>
         <button
           type="button"

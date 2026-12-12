@@ -4,11 +4,16 @@
 
 	# Pair-write (live co-editing) over a secure WebSocket.
 	handle_path /collab* {
-		reverse_proxy collab:1234
+		reverse_proxy collab:1234 {
+			header_up X-Real-IP {remote_host}
+		}
 	}
 
 	handle {
+		# The real visitor address, overwriting anything the visitor sent:
+		# rate limits and the audit log rely on it.
 		reverse_proxy web:3000 {
+			header_up X-Real-IP {remote_host}
 			header_up X-Forwarded-Proto {scheme}
 		}
 	}

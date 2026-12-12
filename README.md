@@ -1,10 +1,12 @@
 # LATO
 
-A self-hostable LaTeX studio on Next.js 16 and Supabase. This is **Phase 6
-(Bridges)**: accounts and secure sign-in, an editor with a live PDF
-preview, files and templates, full history and backups, sharing and live
-co-editing, smart editing, and now Git push and pull, zip import and
-reference-library import.
+A self-hostable LaTeX studio on Next.js 16 and Supabase. All phases (0 to 7)
+are built: accounts and secure sign-in, an editor with a live PDF preview,
+files and templates, full history and backups, sharing and live co-editing,
+smart editing, Git and zip bridges, and the Control room for admins.
+
+**To install it, read [INSTALL.md](INSTALL.md)** (`./lato setup` then `./lato up`;
+on Windows `.\lato.ps1 setup` then `.\lato.ps1 up`).
 
 ```
 LATO/
@@ -33,6 +35,16 @@ LATO/
 > `middleware.ts` is replaced by `apps/web/proxy.ts`; the helper it needed,
 > `lib/supabase/middleware.ts`, is now filled in. Delete the old root
 > `middleware.ts` if it is still there: Next.js refuses to start with both.
+
+## What Phase 7 adds
+
+| Feature | What it does |
+|---|---|
+| Control room | Admins only, and only with 2-step sign-in. **Overview**: people, projects, storage, whether Forge is up, builds per hour (failures in crimson), typical and slow build times, and an alert for anyone building more than 40 times an hour. **People**: search, quotas (projects, builds per hour; the database enforces them), suspend for a time (signs them out everywhere and hides their data at once) or lift it. **Audit log**: sign-ins, sharing changes, downloads, imports, Git syncs and every admin action, filterable by person and kind |
+| One-command install | `./lato` (Linux/Mac) and `lato.ps1` (Windows): `setup` makes every secret and the database SQL, `up` builds and starts everything, plus `status`, `logs`, `down`, `upgrade` (backs up first), `backup`, `sql --from` |
+| HTTPS | Set an `https://` address and Caddy serves LATO with automatic certificates, live co-editing on `/collab` |
+| Hardening | Forge caps each build (300 MB per file, 1.5 GB memory, CPU time); optional gVisor on Linux; file downloads are never cached by the browser |
+| Attack suite | `apps/web/tests/security/pentest.mjs` tries 46 attacks against a running LATO; OWASP ZAP full scan results are in the Phase 7 package |
 
 ## What Phase 6 adds
 
@@ -249,9 +261,16 @@ Git sync: `npm test` in `apps/web` includes `tests/unit/git-sync.test.ts`, which
 runs a real Git server (`git http-backend`, needs `git`) and pushes, pulls,
 merges and conflicts against it.
 
+Security: with LATO running and two signed-in test accounts,
+`node apps/web/tests/security/pentest.mjs` (settings at the top of the file)
+tries 46 attacks: sign-in bypass, open redirects, cross-site requests, other
+people's projects, hostile uploads and zip bombs, script injection, direct
+database access with the public key, committed secrets, exposed ports and
+known-vulnerable packages.
+
 Run `supabase/tests/rls_test.sql`, `supabase/tests/files_test.sql`,
-`supabase/tests/collab_test.sql`, `supabase/tests/spelling_test.sql` and
-`supabase/tests/git_test.sql` in the
+`supabase/tests/collab_test.sql`, `supabase/tests/spelling_test.sql`,
+`supabase/tests/git_test.sql` and `supabase/tests/control_test.sql` in the
 SQL editor: they create throwaway users, prove nobody can read or change
 another person's projects, files, images or history, exercise the bin,
 labels and restores, and roll everything back. Each ends with `ROLLBACK_OK`
@@ -263,9 +282,7 @@ The same tests run on a plain local Postgres with no Supabase account:
 
 ## Host it
 
-`docker compose up -d` builds and starts Forge and the web app (web on
-`127.0.0.1:3000`). `apps/web/Dockerfile` builds a small standalone image that runs as a non-root
-user (`docker build -t lato-web apps/web`). Put it behind a TLS proxy such as
-Caddy, which must overwrite `X-Forwarded-For` and `X-Real-IP` with the real
-client address (rate limits rely on it). The full Docker Compose stack,
-including self-hosted Supabase, arrives in Phase 7.
+See [INSTALL.md](INSTALL.md). In short: `./lato setup`, paste the SQL into
+Supabase, `./lato up`. With an `https://` address, Caddy terminates TLS and
+overwrites `X-Real-IP` with the real visitor address (rate limits and the
+audit log rely on it); every other service listens on `127.0.0.1` only.

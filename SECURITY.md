@@ -1,4 +1,4 @@
-# LATO security notes (Phase 6)
+# LATO security notes (Phase 7)
 
 No software can promise zero vulnerabilities. LATO uses defence in depth:
 each layer assumes the one in front of it has failed.
@@ -188,15 +188,48 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
 - Library imports are parsed as text and written through the same checked
   `.bib` append as the reference form.
 
-## Known limits, planned for later phases
+## Admins and the Control room
+- Admin is a flag in Supabase's app_metadata, which users can't change. The
+  database checks it on every admin call together with a 2-step (aal2)
+  session, and re-reads the account, so a forged token claim is refused.
+- Non-admins get a plain 404 for the Control room. Every admin action is
+  written to the audit log by the database; nobody can write that log
+  directly or delete from it.
+- Suspending someone bans the account in Supabase Auth, deletes their
+  sessions, and (through the restrictive policy on every table) hides all data
+  from any token they still hold. Admins can't suspend themselves or other
+  admins.
+- Quotas (projects, builds per hour) are enforced by the database and the
+  build route, not just the UI.
+
+## Deployment
+- `./lato setup` generates every secret from the OS random source and writes
+  `.env` readable by its owner only. Only SHA-256 hashes of the shared secrets
+  go into the database. The secret Supabase key is refused.
+- Only Caddy (ports 80/443) faces the network; web, collab and Forge listen on
+  `127.0.0.1` or an internal network. Forge has no route to the internet.
+- Caddy overwrites `X-Real-IP` with the real visitor address.
+
+## Testing done (Phase 7)
+- Web attack suite: 46/46 attacks blocked (`apps/web/tests/security/pentest.mjs`).
+- Forge attack suite: 27/27, including disk-fill and memory-exhaustion builds.
+- OWASP ZAP full scan (spider + active scan, signed in): 113 rules passed,
+  0 failed, 1 warning ("no anti-CSRF token" on forms). That warning doesn't
+  apply: Next.js Server Actions only accept same-origin posts (Origin is
+  checked), the cookies are SameSite, and the attack suite confirms a
+  cross-site post is refused.
+- Database tests: 68 checks across 6 files.
+
+## Known limits
 - In live editing, each save (about every 1.5 s) is credited in History to
   the last person who typed in that window, so when several people type at
   once History can name fewer people than took part. The text itself is
   exact.
-- Builds from different users share one Forge container one at a time.
-  Before opening LATO to the public, run Forge under gVisor
-  (`runtime: runsc`) and move to one throwaway container per build (Phase 7).
+- Builds from different users share one Forge container, one at a time, each
+  in a fresh folder that is deleted afterwards. On Linux, add gVisor (see
+  INSTALL.md) before opening LATO to the public.
 - Supabase's own per-IP limits see the app server's IP, not the visitor's;
   LATO's own limiter covers this.
 - No CAPTCHA yet; add one before opening sign-up to the public.
-- An external penetration test is planned before public launch (Phase 7).
+- These tests were run by the builder. Before opening LATO to the public,
+  have an independent tester try it too.

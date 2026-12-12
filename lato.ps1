@@ -131,8 +131,8 @@ LATO_GIT_HOSTS=$(Keep "LATO_GIT_HOSTS" "")
 
 Next:
   1. Supabase > SQL Editor: paste lato-database.sql, press Run (new project).
-     (An existing LATO project: paste only the new migrations, then the last
-      'insert into private.app_secrets' block from that file.)
+     Already have the older LATO tables? Make a smaller file that starts at
+     your first missing migration instead, e.g.  .\lato.ps1 sql --from phase3
   2. Supabase > Authentication > URL Configuration: Site URL = $site
   3. .\lato.ps1 up
 "@

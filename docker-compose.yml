@@ -78,6 +78,11 @@ services:
       forge:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   # HTTPS in front of everything, with automatic certificates. On by default
   # when LATO_DOMAIN is set (./lato up adds --profile https). Ports 80 and 443
@@ -99,7 +104,9 @@ services:
     cap_add: [NET_BIND_SERVICE]
     security_opt:
       - no-new-privileges:true
-    depends_on: [web]
+    depends_on:
+      web:
+        condition: service_healthy
     restart: unless-stopped
 
   # Vault: nightly encrypted backup of the database plus an automatic restore

@@ -1,0 +1,23 @@
+# HTTPS for LATO. The domain comes from LATO_DOMAIN in .env.
+{$LATO_DOMAIN} {
+	encode zstd gzip
+
+	# Pair-write (live co-editing) over a secure WebSocket.
+	handle_path /collab* {
+		reverse_proxy collab:1234
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	# Don't tell the world which server software runs here.
+	header -Server
+
+	log {
+		output stdout
+		format console
+	}
+}

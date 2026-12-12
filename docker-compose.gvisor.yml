@@ -1,0 +1,7 @@
+# Optional: run every build inside gVisor (a user-space kernel) for one more
+# wall between a hostile .tex file and the host. Linux hosts with gVisor
+# installed only (https://gvisor.dev/docs/user_guide/install/); ./lato up adds
+# this file automatically when Docker reports the "runsc" runtime.
+services:
+  forge:
+    runtime: runsc

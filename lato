@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# LATO's one command. Run from the folder that holds docker-compose.yml.
+#
+#   ./lato setup      ask a few questions, make every secret, write .env and
+#                     the database SQL to paste into Supabase (once)
+#   ./lato up         build and start everything (HTTPS too if a domain is set)
+#   ./lato status     what's running and whether it's healthy
+#   ./lato logs [s]   follow the logs (of one service if named)
+#   ./lato down       stop everything (your data is in Supabase, untouched)
+#   ./lato upgrade    back up, fetch the new version, rebuild and restart
+#   ./lato backup     take an encrypted Vault backup now (needs vault.env)
+#   ./lato sql        write the database SQL again (lato-database.sql);
+#                     ./lato sql --from phase3  starts at that migration
+#
+# Non-interactive setup (for scripts): set LATO_SUPABASE_URL, LATO_SUPABASE_KEY,
+# LATO_SITE (e.g. https://lato.example.edu or http://localhost:3000) and run
+# ./lato setup --yes
+set -euo pipefail
+cd "$(dirname "$0")"
+
+say() { printf '\033[1;35m▸\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed. $2"; }
+hex32() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
+b64_32() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
+sha256() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+env_get() { grep -E "^$1=" .env 2>/dev/null | head -1 | cut -d= -f2-; }
+
+compose() {
+  local args=(-f docker-compose.yml)
+  if docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '"runsc"'; then
+    args+=(-f docker-compose.gvisor.yml)
+  fi
+  if [ -n "$(env_get LATO_DOMAIN)" ]; then args+=(--profile https); fi
+  if [ -f vault.env ]; then args+=(--profile vault); fi
+  docker compose "${args[@]}" "$@"
+}
+
+write_sql() {
+  # --from NAME: start at the first migration whose file name contains NAME
+  # (for a Supabase project that already has the earlier ones).
+  local from="" started=1
+  if [ "${1:-}" = "--from" ]; then from="${2:-}"; started=0; fi
+  local rl col out=lato-database.sql
+  rl=$(env_get RATE_LIMIT_SECRET); col=$(env_get COLLAB_DB_SECRET)
+  [ -n "$rl" ] && [ -n "$col" ] || die "Run ./lato setup first."
+  {
+    echo "-- LATO database: every table, rule and function, plus this install's secret"
+    echo "-- hashes (the secrets themselves stay in .env). For a NEW Supabase project:"
+    echo "-- paste all of this into Supabase > SQL Editor and press Run, once."
+    echo "-- Upgrading? Paste only the migrations newer than your last one instead."
+    echo "begin;"
+    for f in supabase/migrations/*.sql; do
+      if [ $started -eq 0 ]; then [[ "$(basename "$f")" == *"$from"* ]] && started=1 || continue; fi
+      printf '\n-- ==== %s ====\n' "$(basename "$f")"
+      cat "$f"
+    done
+    echo
+    echo "insert into private.app_secrets (name, sha256) values"
+    echo "  ('rate_limit', '$(sha256 "$rl")'),"
+    echo "  ('collab', '$(sha256 "$col")')"
+    echo "on conflict (name) do update set sha256 = excluded.sha256;"
+    echo "commit;"
+    echo "notify pgrst, 'reload schema';"
+  } > "$out"
+  [ $started -eq 1 ] || die "No migration file name contains '$from'."
+  say "Wrote $out ($(wc -l < "$out") lines)."
+}
+
+cmd_setup() {
+  need docker "Install Docker (https://docs.docker.com/get-docker/)."
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing. Update Docker."
+  local yes=0; [ "${1:-}" = "--yes" ] && yes=1
+  if [ -f .env ] && [ $yes -eq 0 ]; then
+    read -r -p "A .env already exists. Keep its secrets and only update the answers? [Y/n] " a
+    [ "${a:-Y}" = "n" ] && die "Stopped. Move .env away first if you want fresh secrets."
+  fi
+  local url="${LATO_SUPABASE_URL:-$(env_get SUPABASE_URL)}" key="${LATO_SUPABASE_KEY:-$(env_get SUPABASE_PUBLISHABLE_KEY)}" site="${LATO_SITE:-$(env_get SITE_URL)}"
+  if [ $yes -eq 0 ]; then
+    read -r -p "Supabase project URL [${url:-https://xxxx.supabase.co}]: " a; url="${a:-$url}"
+    read -r -p "Supabase publishable key (sb_publishable_…) [${key:+keep current}]: " a; key="${a:-$key}"
+    read -r -p "Address people will open [${site:-http://localhost:3000}]: " a; site="${a:-${site:-http://localhost:3000}}"
+  fi
+  site="${site%/}"
+  [[ "$url" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] || die "That Supabase URL doesn't look right."
+  [ -n "$key" ] || die "The publishable key is needed."
+  [[ "$key" == sb_secret_* ]] && die "That's the SECRET key. Use the publishable key (sb_publishable_…)."
+  [[ "$site" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die "The address should look like https://lato.example.edu or http://localhost:3000."
+
+  local domain="" collab="ws://localhost:1234"
+  if [[ "$site" == https://* ]]; then
+    domain="${site#https://}"; domain="${domain%%:*}"
+    collab="wss://${domain}/collab"
+  fi
+  keep() { local v; v=$(env_get "$1"); printf '%s' "${v:-$2}"; }
+  umask 077
+  cat > .env.new <<EOF
+# LATO settings, written by ./lato setup. Keep this file private and backed up:
+# without LATO_SECRET_KEY, saved Git tokens can't be read (people re-enter them).
+SUPABASE_URL=${url%/}
+SUPABASE_PUBLISHABLE_KEY=$key
+SITE_URL=$site
+LATO_DOMAIN=$domain
+COLLAB_PUBLIC_URL=$collab
+RATE_LIMIT_SECRET=$(keep RATE_LIMIT_SECRET "$(hex32)")
+FORGE_SECRET=$(keep FORGE_SECRET "$(hex32)")
+COLLAB_TICKET_SECRET=$(keep COLLAB_TICKET_SECRET "$(hex32)")
+COLLAB_DB_SECRET=$(keep COLLAB_DB_SECRET "$(hex32)")
+LATO_SECRET_KEY=$(keep LATO_SECRET_KEY "$(b64_32)")
+LATO_GIT_HOSTS=$(keep LATO_GIT_HOSTS "")
+EOF
+  mv .env.new .env
+  chmod 600 .env
+  say "Saved .env (only you can read it)."
+  write_sql
+  cat <<EOF
+
+Next:
+  1. Supabase > SQL Editor: paste lato-database.sql, press Run (new project).
+     (An existing LATO project: paste only the new migrations, then the last
+      'insert into private.app_secrets' block from that file.)
+  2. Supabase > Authentication > URL Configuration: Site URL = $site
+  3. ./lato up
+EOF
+}
+
+cmd_up() {
+  [ -f .env ] || die "Run ./lato setup first."
+  need docker "Install Docker first."
+  say "Building and starting LATO (the first time takes a while: TeX Live is big)…"
+  compose up -d --build
+  say "Waiting for everything to be healthy…"
+  for _ in $(seq 1 90); do
+    if compose ps --format '{{.Service}} {{.Health}}' | grep -qE '(starting|unhealthy)'; then sleep 2; else break; fi
+  done
+  compose ps
+  say "LATO is up: $(env_get SITE_URL)"
+}
+
+cmd_upgrade() {
+  [ -f .env ] || die "Run ./lato setup first."
+  if [ -f vault.env ]; then say "Backing up first…"; cmd_backup; else say "No vault.env: skipping the backup (see README, Vault backups)."; fi
+  if [ -d .git ]; then
+    local before; before=$(git rev-parse HEAD)
+    git pull --ff-only
+    local new; new=$(git diff --name-only "$before" HEAD -- supabase/migrations/ || true)
+    if [ -n "$new" ]; then
+      say "New database changes. Paste these into Supabase > SQL Editor, in order, BEFORE using the new version:"
+      echo "$new"
+    fi
+  fi
+  compose up -d --build
+  say "Upgraded."
+}
+
+cmd_backup() {
+  [ -f vault.env ] || die "Set up vault.env first (README, Vault backups)."
+  compose run --rm --entrypoint /opt/lato-vault/backup.sh vault
+}
+
+case "${1:-help}" in
+  setup) shift; cmd_setup "$@" ;;
+  up) cmd_up ;;
+  down) compose down ;;
+  status) compose ps ;;
+  logs) shift; compose logs -f --tail=200 "$@" ;;
+  upgrade) cmd_upgrade ;;
+  backup) cmd_backup ;;
+  sql) shift; write_sql "$@" ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

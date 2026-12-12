@@ -218,7 +218,7 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
   apply: Next.js Server Actions only accept same-origin posts (Origin is
   checked), the cookies are SameSite, and the attack suite confirms a
   cross-site post is refused.
-- Database tests: 68 checks across 6 files.
+- Database tests: 62 checks across 6 files.
 
 ## Known limits
 - In live editing, each save (about every 1.5 s) is credited in History to

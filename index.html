@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LATO · a self-hosted LaTeX studio</title>
+  <meta name="description" content="LATO is a self-hosted LaTeX studio: write, build, co-edit, rewind and keep your papers on your own server.">
+  <meta property="og:title" content="LATO · a self-hosted LaTeX studio">
+  <meta property="og:description" content="Write, build, co-edit, rewind and keep your papers on your own server.">
+  <meta property="og:image" content="img/editor-ieee.jpg">
+  <link rel="icon" href="img/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a href="#top" class="brand"><img src="img/logo-cream.png" alt="LATO" width="474" height="327"></a>
+      <nav class="links">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#security">Security</a>
+        <a href="#install">Install</a>
+        <a class="btn btn-small" href="https://github.com/Dev-2141/LATO-LATEX_EDITOR">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap hero-in">
+        <div class="hero-copy">
+          <p class="eyebrow">Self-hosted LaTeX studio</p>
+          <h1>Your papers, typeset <em>on your own terms.</em></h1>
+          <p class="lead">Write LaTeX with a live PDF beside it, edit together in real time, rewind any change, and keep every byte on a server you control.</p>
+          <div class="cta">
+            <a class="btn" href="https://github.com/Dev-2141/LATO-LATEX_EDITOR">Get it on GitHub</a>
+            <a class="btn btn-ghost" href="https://github.com/Dev-2141/LATO-LATEX_EDITOR/blob/main/INSTALL.md">Install guide</a>
+          </div>
+          <ul class="chips">
+            <li>Two commands to install</li><li>2-step sign-in</li><li>Encrypted nightly backups</li><li>IEEE ready</li>
+          </ul>
+        </div>
+        <figure class="hero-shot">
+          <img src="img/editor-ieee.jpg" alt="The LATO editor showing an IEEE paper with its PDF" width="1440" height="900">
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="wrap">
+        <h2>Everything a paper needs</h2>
+        <p class="sub">Every picture here is a real screenshot of LATO running.</p>
+        <div class="grid">
+          <article class="card">
+            <img src="img/editor-ieee.jpg" alt="Editor and PDF" loading="lazy">
+            <h3>Inkwell and Lens</h3>
+            <p>Source on the left, PDF on the right. Press <b>Forge</b> to build with pdfLaTeX, XeLaTeX or LuaLaTeX. Errors come back as plain sentences linked to the line.</p>
+          </article>
+          <article class="card">
+            <img src="img/pair-write-suggestion.jpg" alt="Live co-editing" loading="lazy">
+            <h3>Pair-write</h3>
+            <p>Several people in one file at once, each with a named cursor. Reviewers suggest changes that the owner or an editor accepts.</p>
+          </article>
+          <article class="card">
+            <img src="img/time-rewind-diff.jpg" alt="Time Rewind" loading="lazy">
+            <h3>Time Rewind</h3>
+            <p>Every change is kept with who made it. Compare any version with now, name versions, and restore in one click.</p>
+          </article>
+          <article class="card">
+            <img src="img/jump-link.jpg" alt="Jump-link" loading="lazy">
+            <h3>Jump-link</h3>
+            <p>Click the PDF to land on the source line that made it, or jump from the source to the page.</p>
+          </article>
+          <article class="card">
+            <img src="img/smart-assist.jpg" alt="Autocomplete" loading="lazy">
+            <h3>Smart assist</h3>
+            <p>Commands, environments, labels and citation keys complete as you type. Outline, spell check and a visual mode.</p>
+          </article>
+          <article class="card">
+            <img src="img/library-import.jpg" alt="Reference import" loading="lazy">
+            <h3>References, IEEE style</h3>
+            <p>Build references with a form, or import BibTeX, RIS and CSL-JSON from Zotero, Mendeley or EndNote, previewed exactly as IEEE prints them.</p>
+          </article>
+          <article class="card">
+            <img src="img/git-pull.jpg" alt="Git sync" loading="lazy">
+            <h3>Git and zip bridges</h3>
+            <p>Push and pull to GitHub, GitLab, Bitbucket or Codeberg with a careful line-by-line merge. Import any editor's zip.</p>
+          </article>
+          <article class="card">
+            <img src="img/margin-notes.jpg" alt="Margin notes" loading="lazy">
+            <h3>Margin notes</h3>
+            <p>Comment on a line, reply and resolve. Notifications tell you what changed.</p>
+          </article>
+          <article class="card">
+            <img src="img/control-room.jpg" alt="Control room" loading="lazy">
+            <h3>Control room</h3>
+            <p>For admins with 2-step sign-in: health, builds per hour, quotas, suspensions and a full audit log.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="wrap split">
+        <div>
+          <h2>Start from a real template</h2>
+          <p>The Starter shelf has IEEE journal and conference papers, a research article, a thesis, a CV, Beamer slides, a research poster and a formal letter, each with a preview. A Quick text box turns plain writing into safe LaTeX and inserts it where your cursor is.</p>
+        </div>
+        <img class="shot" src="img/starter-shelf.jpg" alt="Starter shelf" loading="lazy">
+      </div>
+    </section>
+
+    <section id="how" class="section">
+      <div class="wrap">
+        <h2>How it fits together</h2>
+        <p class="sub">The database decides who may see what. Builds run in a sealed box with no network.</p>
+        <figure class="diagram wide"><img src="img/architecture.svg" alt="Architecture of LATO" loading="lazy"></figure>
+
+        <div class="flows">
+          <figure class="diagram tall"><figcaption>Building a PDF with Forge</figcaption><img src="img/flow-forge.svg" alt="Forge build sequence" loading="lazy"></figure>
+          <figure class="diagram"><figcaption>Three locks on every request</figcaption><img src="img/flow-security.svg" alt="Request security flow" loading="lazy"></figure>
+          <figure class="diagram"><figcaption>Saving and Time Rewind</figcaption><img src="img/flow-saving.svg" alt="Saving flow" loading="lazy"></figure>
+          <figure class="diagram tall"><figcaption>Sharing and live co-editing</figcaption><img src="img/flow-sharing.svg" alt="Sharing flow" loading="lazy"></figure>
+          <figure class="diagram"><figcaption>Git push and pull</figcaption><img src="img/flow-git.svg" alt="Git sync flow" loading="lazy"></figure>
+          <figure class="diagram"><figcaption>Nightly backups with a restore drill</figcaption><img src="img/flow-backup.svg" alt="Backup flow" loading="lazy"></figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="security" class="section band">
+      <div class="wrap">
+        <h2>Built to be hard to break</h2>
+        <div class="sec-grid">
+          <div><h3>Row Level Security everywhere</h3><p>Every table is guarded inside Postgres, and the web app uses each person's own session. No master key sits in the app.</p></div>
+          <div><h3>2-step sign-in, enforced twice</h3><p>Authenticator-app codes checked by the app and again by the database. Breached passwords are refused.</p></div>
+          <div><h3>A sealed build box</h3><p>Forge has no network, no shell escape, a read-only system, a fresh folder per build and hard limits on size, memory and time.</p></div>
+          <div><h3>Strict browser rules</h3><p>A fresh content-security nonce on every page, same-origin checks and rate limits on every write.</p></div>
+          <div><h3>Encrypted backups, proven</h3><p>Nightly encrypted backups, each restored into a scratch database and checked table by table.</p></div>
+          <div><h3>Attacked on purpose</h3><p>62 database checks, a 46-attack web suite, 27 Forge attacks and an OWASP ZAP full scan with zero failures.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <div class="wrap split">
+        <div>
+          <h2>Install in two commands</h2>
+          <p>You need Docker and a free Supabase project. <code>setup</code> asks three questions, makes every secret and writes the database SQL to paste once. <code>up</code> builds and starts everything, with automatic HTTPS when you give it a domain.</p>
+          <a class="btn" href="https://github.com/Dev-2141/LATO-LATEX_EDITOR/blob/main/INSTALL.md">Read the install guide</a>
+        </div>
+        <pre class="term"><span class="c"># Linux or Mac</span>
+git clone https://github.com/Dev-2141/LATO-LATEX_EDITOR lato
+cd lato
+./lato setup
+./lato up
+
+<span class="c"># Windows (PowerShell)</span>
+.\lato.ps1 setup
+.\lato.ps1 up</pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <img src="img/logo-cream.png" alt="LATO" width="474" height="327">
+      <p>LATO by <a href="https://github.com/Dev-2141">Dev-2141</a> · <a href="https://github.com/Dev-2141/LATO-LATEX_EDITOR">Source on GitHub</a></p>
+    </div>
+  </footer>
+</body>
+</html>

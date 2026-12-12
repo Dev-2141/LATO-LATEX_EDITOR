@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-label="How LATO's parts fit together">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FDF8F7"/>
+      <stop offset="1" stop-color="#F3E3E2"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1B2E3C"/>
+    </marker>
+    <marker id="arrc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#4B0000"/>
+    </marker>
+    <filter id="sh" x="-10%" y="-10%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#1B2E3C" flood-opacity="0.18"/>
+    </filter>
+    <style>
+      .t { font-family: 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0C0C1E; }
+      .h { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; }
+      .s { font-size: 12.5px; fill: #4b5a67; }
+      .z { font-size: 13px; font-weight: 700; letter-spacing: 1.5px; }
+      .l { font-size: 12px; fill: #1B2E3C; }
+      .lc { font-size: 12px; fill: #4B0000; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="720" fill="url(#bg)"/>
+  <text x="40" y="48" class="t h" font-size="26">How LATO fits together</text>
+  <text x="40" y="74" class="t s">Every request passes HTTPS, then the web app, then Row Level Security inside Postgres. Builds run where they can't reach anything.</text>
+
+  <!-- Zones -->
+  <rect x="30" y="100" width="210" height="590" rx="18" fill="#ffffff" fill-opacity="0.5" stroke="#cfb5b2" stroke-dasharray="6 5"/>
+  <text x="50" y="128" class="t z" fill="#4b5a67">THE INTERNET</text>
+
+  <rect x="270" y="100" width="600" height="590" rx="18" fill="#1B2E3C" fill-opacity="0.05" stroke="#1B2E3C" stroke-opacity="0.45"/>
+  <text x="290" y="128" class="t z" fill="#1B2E3C">YOUR SERVER · docker compose</text>
+
+  <rect x="540" y="470" width="300" height="175" rx="16" fill="#4B0000" fill-opacity="0.05" stroke="#4B0000" stroke-opacity="0.5" stroke-dasharray="7 5"/>
+  <text x="556" y="494" class="t z" fill="#4B0000" font-size="11.5">INTERNAL · NO INTERNET</text>
+
+  <rect x="900" y="100" width="270" height="590" rx="18" fill="#ffffff" fill-opacity="0.5" stroke="#cfb5b2" stroke-dasharray="6 5"/>
+  <text x="920" y="128" class="t z" fill="#4b5a67">HOSTED SERVICES</text>
+
+  <!-- Browser -->
+  <g filter="url(#sh)">
+    <rect x="50" y="240" width="170" height="150" rx="14" fill="#FDF8F7" stroke="#cfb5b2"/>
+  </g>
+  <rect x="50" y="240" width="170" height="26" rx="14" fill="#F3E3E2"/><rect x="50" y="254" width="170" height="12" fill="#F3E3E2"/>
+  <circle cx="66" cy="253" r="4" fill="#4B0000"/><circle cx="80" cy="253" r="4" fill="#cfb5b2"/><circle cx="94" cy="253" r="4" fill="#cfb5b2"/>
+  <text x="135" y="300" text-anchor="middle" class="t h" font-size="18">Browser</text>
+  <text x="135" y="322" text-anchor="middle" class="t s">Inkwell editor</text>
+  <text x="135" y="340" text-anchor="middle" class="t s">Lens PDF viewer</text>
+  <text x="135" y="358" text-anchor="middle" class="t s">strict CSP, no inline code</text>
+
+  <!-- Caddy -->
+  <g filter="url(#sh)"><rect x="300" y="160" width="170" height="110" rx="14" fill="#FDF8F7" stroke="#1B2E3C" stroke-opacity="0.4"/></g>
+  <text x="385" y="200" text-anchor="middle" class="t h" font-size="18">Caddy</text>
+  <text x="385" y="222" text-anchor="middle" class="t s">HTTPS + certificates</text>
+  <text x="385" y="240" text-anchor="middle" class="t s">real visitor IP</text>
+  <text x="385" y="258" text-anchor="middle" class="t s">ports 80 / 443 only</text>
+
+  <!-- Web -->
+  <g filter="url(#sh)"><rect x="530" y="150" width="310" height="180" rx="14" fill="#1B2E3C"/></g>
+  <text x="685" y="186" text-anchor="middle" class="t h" font-size="20" fill="#F3E3E2" style="fill:#F3E3E2">Web app · Next.js</text>
+  <g class="t" font-size="12.5" style="fill:#e6d0ce">
+    <text x="552" y="214" style="fill:#e6d0ce">• sign-in, 2-step, sessions</text>
+    <text x="552" y="234" style="fill:#e6d0ce">• projects, files, Time Rewind</text>
+    <text x="552" y="254" style="fill:#e6d0ce">• Git push/pull, zip &amp; library import</text>
+    <text x="552" y="274" style="fill:#e6d0ce">• Control room (admins)</text>
+    <text x="552" y="294" style="fill:#e6d0ce">• CSRF + rate limits on every write</text>
+    <text x="552" y="314" style="fill:#e6d0ce">• uses each person's own session</text>
+  </g>
+
+  <!-- Collab -->
+  <g filter="url(#sh)"><rect x="300" y="330" width="170" height="110" rx="14" fill="#FDF8F7" stroke="#1B2E3C" stroke-opacity="0.4"/></g>
+  <text x="385" y="370" text-anchor="middle" class="t h" font-size="18">Pair-write</text>
+  <text x="385" y="392" text-anchor="middle" class="t s">live co-editing (Yjs)</text>
+  <text x="385" y="410" text-anchor="middle" class="t s">90-second tickets</text>
+  <text x="385" y="428" text-anchor="middle" class="t s">/collab WebSocket</text>
+
+  <!-- Forge -->
+  <g filter="url(#sh)"><rect x="560" y="505" width="250" height="128" rx="14" fill="#4B0000"/></g>
+  <text x="685" y="538" text-anchor="middle" class="t h" font-size="20" style="fill:#F3E3E2">Forge · TeX Live</text>
+  <g font-size="12.5" class="t">
+    <text x="580" y="562" style="fill:#ecd2d0">• signed requests only</text>
+    <text x="580" y="582" style="fill:#ecd2d0">• no shell escape, no network</text>
+    <text x="580" y="602" style="fill:#ecd2d0">• read-only, non-root, capped</text>
+    <text x="580" y="622" style="fill:#ecd2d0">• fresh folder per build</text>
+  </g>
+
+  <!-- Vault -->
+  <g filter="url(#sh)"><rect x="320" y="530" width="190" height="110" rx="14" fill="#FDF8F7" stroke="#4B0000" stroke-opacity="0.4"/></g>
+  <text x="415" y="568" text-anchor="middle" class="t h" font-size="18">Vault</text>
+  <text x="415" y="590" text-anchor="middle" class="t s">nightly encrypted backup</text>
+  <text x="415" y="608" text-anchor="middle" class="t s">+ automatic restore drill</text>
+  <text x="415" y="626" text-anchor="middle" class="t s">(optional)</text>
+
+  <!-- Supabase -->
+  <g filter="url(#sh)"><rect x="925" y="190" width="220" height="230" rx="14" fill="#FDF8F7" stroke="#2f6b4f" stroke-opacity="0.6"/></g>
+  <text x="1035" y="228" text-anchor="middle" class="t h" font-size="20">Supabase</text>
+  <g class="t s">
+    <text x="945" y="256">• Auth (passwords, 2-step)</text>
+    <text x="945" y="276">• Postgres: projects, files,</text>
+    <text x="960" y="294">history, notes, audit log</text>
+    <text x="945" y="314">• Row Level Security on</text>
+    <text x="960" y="332">every table</text>
+    <text x="945" y="352">• restrictive 2-step policy</text>
+    <text x="945" y="372">• admin checks in SQL</text>
+  </g>
+  <rect x="945" y="388" width="180" height="20" rx="6" fill="#2f6b4f" fill-opacity="0.12"/>
+  <text x="1035" y="402" text-anchor="middle" class="t" font-size="11.5" style="fill:#2f6b4f;font-weight:600">the database decides access</text>
+
+  <!-- Git hosts -->
+  <g filter="url(#sh)"><rect x="925" y="470" width="220" height="110" rx="14" fill="#FDF8F7" stroke="#cfb5b2"/></g>
+  <text x="1035" y="506" text-anchor="middle" class="t h" font-size="18">Git hosts</text>
+  <text x="1035" y="528" text-anchor="middle" class="t s">GitHub · GitLab · Bitbucket</text>
+  <text x="1035" y="546" text-anchor="middle" class="t s">Codeberg (allow-list only)</text>
+  <text x="1035" y="564" text-anchor="middle" class="t s">tokens encrypted (AES-256)</text>
+
+  <!-- Arrows -->
+  <path d="M220 290 L298 230" stroke="#1B2E3C" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+  <text x="232" y="246" class="t l">https</text>
+  <path d="M220 350 L298 380" stroke="#1B2E3C" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+  <text x="226" y="388" class="t l">wss</text>
+  <path d="M470 210 L528 210" stroke="#1B2E3C" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+  <path d="M840 220 L923 260" stroke="#1B2E3C" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+  <text x="846" y="214" class="t l">your</text><text x="846" y="228" class="t l">session</text>
+  <path d="M470 395 C700 420, 820 400, 923 360" stroke="#1B2E3C" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+  <text x="478" y="428" class="t l">live saves, checked by role</text>
+  <path d="M685 330 L685 503" stroke="#4B0000" stroke-width="2.2" fill="none" marker-end="url(#arrc)"/>
+  <text x="694" y="455" class="t lc">signed job</text>
+  <path d="M840 290 C880 380, 890 470, 923 510" stroke="#1B2E3C" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+  <text x="852" y="455" class="t l">https only</text>
+  <path d="M415 640 L415 668 L1035 668 L1035 422" stroke="#4B0000" stroke-width="1.8" stroke-dasharray="6 5" fill="none" marker-start="url(#arrc)"/>
+  <text x="440" y="684" class="t lc">nightly dump, encrypted with age, then a restore drill</text>
+  <!-- Forge cannot reach out -->
+  <g transform="translate(826 520)">
+    <circle r="13" fill="#FDF8F7" stroke="#4B0000" stroke-width="2"/>
+    <path d="M-7 -7 L7 7" stroke="#4B0000" stroke-width="2.5"/>
+  </g>
+</svg>

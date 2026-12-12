@@ -1,3 +1,12 @@
+<p align="center"><img src="docs/images/banner.svg" alt="LATO: your papers, typeset on your own terms" width="100%"></p>
+
+<p align="center">
+  <a href="INSTALL.md"><b>Install</b></a> ·
+  <a href="docs/TOUR.md"><b>Picture tour</b></a> ·
+  <a href="docs/HOW-IT-WORKS.md"><b>How it works (flowcharts)</b></a> ·
+  <a href="SECURITY.md"><b>Security</b></a>
+</p>
+
 # LATO
 
 A self-hostable LaTeX studio on Next.js 16 and Supabase. All phases (0 to 7)
@@ -35,6 +44,45 @@ LATO/
 > `middleware.ts` is replaced by `apps/web/proxy.ts`; the helper it needed,
 > `lib/supabase/middleware.ts`, is now filled in. Delete the old root
 > `middleware.ts` if it is still there: Next.js refuses to start with both.
+
+<p align="center"><img src="docs/images/editor-ieee.jpg" alt="The LATO editor with an IEEE paper and its PDF side by side" width="100%"></p>
+
+## See it
+
+| | |
+|---|---|
+| <img src="docs/images/home.jpg" alt="Projects page"> **Projects**: every paper in one place, import a zip or start from a template | <img src="docs/images/starter-shelf.jpg" alt="Starter shelf of templates"> **Starter shelf**: IEEE journal and conference, thesis, letter, slides |
+| <img src="docs/images/pair-write-suggestion.jpg" alt="Live co-editing with a suggestion"> **Pair-write**: edit together live, suggest changes for the owner to accept | <img src="docs/images/time-rewind-diff.jpg" alt="Time Rewind showing a diff"> **Time Rewind**: every save kept, compare any two, restore in one click |
+| <img src="docs/images/jump-link.jpg" alt="Jump-link between source and PDF"> **Jump-link**: click the PDF to land on the source line, and back | <img src="docs/images/git-pull.jpg" alt="Git pull merge result"> **Git bridge**: push and pull to GitHub, GitLab, Bitbucket, Codeberg |
+| <img src="docs/images/control-room.jpg" alt="Control room overview"> **Control room**: health, builds per hour, quotas (admins with 2-step only) | <img src="docs/images/audit-log.jpg" alt="Audit log"> **Audit log**: sign-ins, sharing, downloads, Git syncs, admin actions |
+
+More pictures, one per feature, are in the [picture tour](docs/TOUR.md).
+
+## How it fits together
+
+<p align="center"><img src="docs/images/architecture.svg" alt="Architecture: browser, Caddy, web app, Pair-write, Forge, Vault, Supabase, Git hosts" width="100%"></p>
+
+What happens when you press **Forge**:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor You
+    participant W as Web app
+    participant DB as Supabase (RLS)
+    participant F as Forge sandbox
+    You->>W: Forge (build)
+    W->>W: same-origin check, rate limit, hourly quota
+    W->>DB: read project files as you
+    DB-->>W: only files you may see
+    W->>F: signed build job (HMAC, 60 s)
+    F->>F: fresh folder, no network, no shell escape, capped
+    F-->>W: PDF + SyncTeX + log
+    W->>DB: record build
+    W-->>You: PDF, clear error list, Jump-link data
+```
+
+Step-by-step flowcharts for sign-in, saving, sharing, Git sync, backups and install are in [How it works](docs/HOW-IT-WORKS.md).
 
 ## What Phase 7 adds
 

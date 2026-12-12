@@ -28,8 +28,9 @@ function BuildChart({ rows }: { rows: Overview["builds_by_hour"] }) {
     return { h, builds: row?.builds ?? 0, failed: row?.failed ?? 0 };
   });
   const max = Math.max(4, ...slots.map((s) => s.builds));
-  const W = 24 * 22;
-  const H = 120;
+  const SLOT = 44;
+  const W = 24 * SLOT;
+  const H = 140;
   return (
     <figure>
       <svg viewBox={`0 0 ${W} ${H + 18}`} className="h-auto w-full" role="img" aria-label="Builds per hour, last 24 hours">
@@ -37,14 +38,14 @@ function BuildChart({ rows }: { rows: Overview["builds_by_hour"] }) {
         {slots.map((s, i) => {
           const okH = ((s.builds - s.failed) / max) * (H - 6);
           const badH = (s.failed / max) * (H - 6);
-          const x = i * 22 + 3;
+          const x = i * SLOT + 6;
           return (
             <g key={i}>
               <title>{`${hourFmt.format(s.h)}:00 UTC: ${s.builds} builds, ${s.failed} failed`}</title>
-              {okH > 0 ? <rect x={x} y={H - okH - badH} width={16} height={okH} rx={3} className="fill-ink-soft" /> : null}
-              {badH > 0 ? <rect x={x} y={H - badH} width={16} height={badH} rx={3} className="fill-accent" /> : null}
+              {okH > 0 ? <rect x={x} y={H - okH - badH} width={SLOT - 12} height={okH} rx={4} className="fill-ink-soft" /> : null}
+              {badH > 0 ? <rect x={x} y={H - badH} width={SLOT - 12} height={badH} rx={4} className="fill-accent" /> : null}
               {i % 4 === 0 ? (
-                <text x={x + 8} y={H + 14} textAnchor="middle" className="fill-muted text-[10px]">
+                <text x={x + (SLOT - 12) / 2} y={H + 15} textAnchor="middle" fontSize={11} className="fill-muted">
                   {hourFmt.format(s.h)}
                 </text>
               ) : null}

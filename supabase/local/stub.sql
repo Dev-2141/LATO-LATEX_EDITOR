@@ -22,8 +22,11 @@ create table auth.users (
   raw_app_meta_data jsonb default '{}',
   email_confirmed_at timestamptz,
   created_at timestamptz default now(),
-  updated_at timestamptz default now()
+  updated_at timestamptz default now(),
+  last_sign_in_at timestamptz,
+  banned_until timestamptz
 );
+create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users on delete cascade, created_at timestamptz default now());
 create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users on delete cascade, friendly_name text, factor_type text, status text, created_at timestamptz, updated_at timestamptz, secret text);
 create function auth.jwt() returns jsonb language sql stable as
   $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;

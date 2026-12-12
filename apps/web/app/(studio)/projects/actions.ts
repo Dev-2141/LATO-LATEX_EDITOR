@@ -6,8 +6,7 @@ import { type FormState, text } from "@/lib/form-state";
 import { projectNameSchema, uuidSchema } from "@/lib/validation";
 import { allowAttempt } from "@/lib/security/rate-limit";
 import { TEMPLATES } from "@/lib/templates/catalog.generated";
-
-const MAX_PROJECTS = 200;
+import { limitMessage, myLimits, projectLimitProblem } from "@/lib/data/limits";
 
 export async function createProject(_prev: FormState, form: FormData): Promise<FormState> {
   const { supabase, user } = await requireUser();
@@ -19,13 +18,8 @@ export async function createProject(_prev: FormState, form: FormData): Promise<F
     return { values: { name: raw }, error: "You're creating projects very quickly. Please wait a little." };
   }
 
-  const { count } = await supabase
-    .from("projects")
-    .select("id", { count: "exact", head: true })
-    .eq("owner_id", user.id);
-  if ((count ?? 0) >= MAX_PROJECTS) {
-    return { values: { name: raw }, error: `You've reached the limit of ${MAX_PROJECTS} projects.` };
-  }
+  const limited = await projectLimitProblem(supabase, user.id);
+  if (limited) return { values: { name: raw }, error: limited };
 
   // The template is either a built-in one or one of the user's own projects
   // marked as a template. owner_id always comes from the session.
@@ -45,6 +39,7 @@ export async function createProject(_prev: FormState, form: FormData): Promise<F
       p_files: tpl.files,
     }));
   }
+  if (error?.code === "54000") return { values: { name: raw }, error: limitMessage((await myLimits(supabase)).maxProjects) };
   if (error) {
     console.error("[projects] create failed", error.code);
     return { values: { name: raw }, error: "Couldn't create the project. Please try again." };

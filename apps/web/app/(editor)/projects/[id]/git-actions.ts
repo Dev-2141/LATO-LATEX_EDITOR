@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { checkRemote, DEFAULT_GIT_HOSTS, hostList, tokenUser, BRANCH_PATTERN } from "@/lib/bridges/git-remote";
 import { gitError, guardedHttp, hasCommit, openRemote, planPull, pushSnapshot, readTree, type Remote, type SnapFile } from "@/lib/bridges/git-sync";
 import { writeProjectFiles } from "@/lib/bridges/write";
@@ -195,6 +196,7 @@ export async function gitPush(input: { projectId: string; message: string }): Pr
     });
     if (!res.ok) return fail(res.error);
     if (res.commit !== lastCommit) await recordSync(supabase, projectId, lastCommit, res.commit);
+    if (!("nothing" in res)) await logActivity(supabase, "git_pushed", { project_id: projectId, commit: res.commit.slice(0, 12), changed: res.changed });
     return { ok: true, commit: res.commit, changed: res.changed, nothing: "nothing" in res ? true : undefined };
   } catch (e) {
     console.error("[git] push failed", e instanceof Error ? e.name : "error");
@@ -233,6 +235,7 @@ export async function gitPull(projectId: string): Promise<Result<PullSummary> & 
       if (f) await files.binFile(supabase, f.id);
     }
     await recordSync(supabase, pid, lastCommit, repo.head);
+    await logActivity(supabase, "git_pulled", { project_id: pid, commit: repo.head.slice(0, 12), files: plan.write.length + plan.bin.length });
     const copies = new Set(plan.conflicts.map((c) => c.copy));
     return {
       ok: true,

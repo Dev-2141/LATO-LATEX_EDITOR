@@ -1,3 +1,5 @@
+import { limitMessage, myLimits, projectLimitProblem } from "@/lib/data/limits";
+import { logActivity } from "@/lib/activity";
 import { NextResponse, type NextRequest } from "next/server";
 import { ARCHIVE_LIMITS, guessEngine, guessMain, prepareFiles, readZip, type ReadyFile } from "@/lib/bridges/archive";
 import { writeProjectFiles } from "@/lib/bridges/write";
@@ -7,7 +9,6 @@ import { readCapped } from "@/lib/security/read-capped";
 import { projectNameSchema } from "@/lib/validation";
 
 export const maxDuration = 300;
-const MAX_PROJECTS = 200;
 
 /**
  * Starts a new project from a .zip. Outside the proxy (like uploads), so it
@@ -35,8 +36,8 @@ export async function POST(request: NextRequest) {
   const archive = form.get("archive");
   if (!(archive instanceof File)) return fail(400, "Choose a .zip file.");
 
-  const { count } = await supabase.from("projects").select("id", { count: "exact", head: true }).eq("owner_id", user.id);
-  if ((count ?? 0) >= MAX_PROJECTS) return fail(400, `You've reached the limit of ${MAX_PROJECTS} projects.`);
+  const limited = await projectLimitProblem(supabase, user.id);
+  if (limited) return fail(400, limited);
 
   let unpacked: ReturnType<typeof readZip>;
   try {
@@ -63,6 +64,7 @@ export async function POST(request: NextRequest) {
     p_main: main,
     p_files: first.map((f) => ({ path: f.path, content: f.text })),
   });
+  if (error?.code === "54000") return fail(400, limitMessage((await myLimits(supabase)).maxProjects));
   if (error || !projectId) {
     console.error("[import] create failed", error?.code);
     return fail(500, "Couldn't create the project. Please try again.");
@@ -71,6 +73,7 @@ export async function POST(request: NextRequest) {
   const written = await writeProjectFiles(supabase, projectId as string, rest);
   for (const w of written) if (!w.ok) skipped.push({ path: w.path, reason: w.error.replace(/\.$/, "").toLowerCase() });
 
+  await logActivity(supabase, "project_imported", { project_id: projectId as string, files: ready.length, skipped: skipped.length });
   return NextResponse.json(
     {
       projectId,

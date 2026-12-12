@@ -13,7 +13,11 @@ export type ActivityAction =
   | "mfa_removed"
   | "mfa_verified"
   | "profile_updated"
-  | "data_exported";
+  | "data_exported"
+  | "project_downloaded"
+  | "project_imported"
+  | "git_pushed"
+  | "git_pulled";
 
 /** Writes to the signed-in user's own activity log. Never throws. */
 export async function logActivity(
@@ -51,4 +55,14 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   project_renamed: "Project renamed",
   project_binned: "Project moved to bin",
   project_restored: "Project restored",
+  project_downloaded: "Project downloaded as .zip",
+  project_imported: "Project imported from .zip",
+  git_pushed: "Pushed to Git",
+  git_pulled: "Pulled from Git",
+  member_added: "Shared a project",
+  member_role_changed: "Changed someone's role",
+  member_removed: "Removed someone from a project",
+  admin_limits_changed: "Admin: changed quotas",
+  admin_suspended: "Admin: suspended an account",
+  admin_unsuspended: "Admin: lifted a suspension",
 };

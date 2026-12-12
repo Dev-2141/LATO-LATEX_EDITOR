@@ -1,4 +1,5 @@
 import { zipSync, strToU8, type Zippable } from "fflate";
+import { logActivity } from "@/lib/activity";
 import { type NextRequest } from "next/server";
 import { filesAt, getLabel } from "@/lib/data/history";
 import { getProject, listFiles, textContents } from "@/lib/data/project-files";
@@ -65,6 +66,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/projects
 
   const blobs = await loadBlobs(supabase, project.id, shas);
   if (!blobs) return fail(500, "Couldn't read the project's images.");
+  await logActivity(supabase, "project_downloaded", { project_id: project.id, ...(labelName ? { version: labelName.slice(0, 80) } : {}) });
 
   const tree: Zippable = {};
   let total = 0;

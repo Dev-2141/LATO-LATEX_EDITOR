@@ -6,6 +6,7 @@ import { parseTexLog } from "@/lib/tex/log-parser";
 import { apiFail as fail, apiUser } from "@/lib/security/api-user";
 import { allowAttempt } from "@/lib/security/rate-limit";
 import { uuidSchema } from "@/lib/validation";
+import { myLimits } from "@/lib/data/limits";
 
 export const maxDuration = 300;
 
@@ -25,8 +26,13 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/project
   const projectId = uuidSchema.safeParse(id);
   if (!projectId.success) return fail(404, "Project not found.");
 
+  const { buildsPerHour } = await myLimits(supabase);
+  if (buildsPerHour === 0) return fail(403, "Your account can't build PDFs. Ask the admin.");
   if (!(await allowAttempt([{ key: `forge:user:${user.id}`, max: 30, windowSeconds: 5 * 60 }]))) {
     return fail(429, "You're building very often. Please wait a minute and try again.");
+  }
+  if (!(await allowAttempt([{ key: `forge:hour:${user.id}`, max: buildsPerHour, windowSeconds: 60 * 60 }]))) {
+    return fail(429, `You've used your ${buildsPerHour} builds for this hour. Please try again later.`);
   }
 
   const project = await getProject(supabase, projectId.data);
@@ -55,8 +61,16 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/project
     return fail(413, "This project is too large to build in one go (over about 200 MB). Remove unused images.");
   }
 
+  // Build health for the Control room. Never blocks or fails the build.
+  const record = (ms: number, outcome: "ok" | "error" | "timeout" | "busy" | "failed") =>
+    supabase
+      .rpc("record_build", { p_project: project.id, p_engine: project.engine, p_ms: Math.round(ms), p_outcome: outcome })
+      .then(({ error }) => error && console.error("[forge] record failed", error.code), () => undefined);
+
+  const started = Date.now();
   try {
     const result = await forgeCompile({ main: project.mainFile, engine: project.engine, files: forgeFiles });
+    await record(result.ms ?? Date.now() - started, result.timedOut ? "timeout" : result.ok ? "ok" : "error");
     const issues = parseTexLog(result.log, project.mainFile);
     if (result.pdfTooLarge) {
       issues.unshift({
@@ -85,6 +99,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/project
       { headers: { "cache-control": "no-store" } },
     );
   } catch (err) {
+    await record(Date.now() - started, err instanceof ForgeError && err.kind === "busy" ? "busy" : "failed");
     if (err instanceof ForgeError) {
       const status = err.kind === "busy" ? 503 : err.kind === "rejected" ? 400 : 502;
       const message =

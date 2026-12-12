@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { NavLinks } from "@/components/nav-links";
 import { requireUser } from "@/lib/auth";
+import { isAdminAccount } from "@/lib/control";
 import { signOut } from "../(auth)/actions";
 
 export default async function StudioLayout({ children }: { children: React.ReactNode }) {
@@ -19,7 +20,7 @@ export default async function StudioLayout({ children }: { children: React.React
       <header className="sticky top-0 z-10 border-b border-white/50 bg-paper/60 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-5">
           <Logo href="/projects" />
-          <NavLinks />
+          <NavLinks admin={isAdminAccount(user)} />
           <div className="ml-auto flex items-center gap-3">
             <Link
               href="/settings"
@@ -43,7 +44,7 @@ export default async function StudioLayout({ children }: { children: React.React
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10">{children}</main>
       <footer className="border-t border-line py-6 text-center text-xs text-muted">
-        LATO · Phase 1 preview
+        LATO
       </footer>
     </div>
   );

@@ -23,12 +23,15 @@ export async function GET() {
     return NextResponse.json({ error: "Too many downloads. Try again later." }, { status: 429 });
   }
 
-  const [profile, projects, memberships, activity, words] = await Promise.all([
+  const [profile, projects, memberships, activity, words, gitTokens, gitLinks] = await Promise.all([
     supabase.from("profiles").select("display_name, created_at, updated_at").eq("id", user.id).maybeSingle(),
     supabase.from("projects").select("id, name, owner_id, created_at, updated_at, deleted_at").order("created_at"),
     supabase.from("project_members").select("project_id, role, created_at").eq("user_id", user.id),
     supabase.from("activity_log").select("action, detail, ip, user_agent, created_at").order("created_at", { ascending: false }).limit(1000),
     supabase.from("user_words").select("word, created_at").order("word").limit(5000),
+    // Which hosts you have tokens for; the tokens themselves stay out of the file.
+    supabase.from("git_tokens").select("host, hint, created_at").order("host"),
+    supabase.from("git_links").select("project_id, remote_url, branch, last_commit, last_synced_at"),
   ]);
 
   await logActivity(supabase, "data_exported");
@@ -43,6 +46,8 @@ export async function GET() {
     memberships: memberships.data ?? [],
     activity: activity.data ?? [],
     dictionary: words.data ?? [],
+    git_tokens: gitTokens.data ?? [],
+    git_links: gitLinks.data ?? [],
   };
 
   const stamp = new Date().toISOString().slice(0, 10);

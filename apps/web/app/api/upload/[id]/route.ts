@@ -19,38 +19,14 @@ import {
 } from "@/lib/files/kinds";
 import { apiFail as fail, apiUser } from "@/lib/security/api-user";
 import { allowAttempt } from "@/lib/security/rate-limit";
+import { readCapped } from "@/lib/security/read-capped";
+import { prepareFiles, readZip } from "@/lib/bridges/archive";
+import { writeProjectFiles } from "@/lib/bridges/write";
 import { uuidSchema } from "@/lib/validation";
 
 export const maxDuration = 120;
 
 type Outcome = { name: string; ok: true; file: FileMeta; replaced: boolean } | { name: string; ok: false; error: string };
-
-/** Reads the body with a hard size cap, whatever Content-Length claims. */
-async function readCapped(request: NextRequest, cap: number): Promise<Uint8Array | null> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > cap) return null;
-  const reader = request.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > cap) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.length;
-  }
-  return out;
-}
 
 /**
  * Uploads files into a project. This route is outside the proxy (which
@@ -97,6 +73,29 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/upload/
 
   const results: Outcome[] = [];
   for (const f of files) {
+    // A .zip is unpacked into the folder, keeping its own folders.
+    if (/\.zip$/i.test(f.name)) {
+      let unpacked: ReturnType<typeof readZip>;
+      try {
+        unpacked = readZip(new Uint8Array(await f.arrayBuffer()));
+      } catch (e) {
+        results.push({ name: f.name.slice(0, 120), ok: false, error: e instanceof Error ? e.message : "That archive couldn't be read." });
+        continue;
+      }
+      const { ready, skipped } = prepareFiles(unpacked.files, { keepTopFolder: true });
+      for (const s of [...unpacked.skipped, ...skipped]) results.push({ name: s.path, ok: false, error: `Skipped: ${s.reason}.` });
+      const placed = ready
+        .map((r) => ({ ...r, path: folder ? `${folder}/${r.path}` : r.path }))
+        .filter((r) => {
+          const problem = pathProblem(r.path);
+          if (problem) results.push({ name: r.path, ok: false, error: problem });
+          return !problem;
+        });
+      for (const w of await writeProjectFiles(supabase, project.id, placed)) {
+        results.push(w.ok ? { name: w.path, ok: true, file: w.file, replaced: w.replaced } : { name: w.path, ok: false, error: w.error });
+      }
+      continue;
+    }
     const name = cleanUploadName(f.name);
     if (!name) {
       results.push({ name: f.name.slice(0, 120), ok: false, error: "That file type isn't supported." });

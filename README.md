@@ -1,10 +1,10 @@
 # LATO
 
-A self-hostable LaTeX studio on Next.js 16 and Supabase. This is **Phase 5
-(Smart editing)**: accounts and secure sign-in, an editor with a live PDF
+A self-hostable LaTeX studio on Next.js 16 and Supabase. This is **Phase 6
+(Bridges)**: accounts and secure sign-in, an editor with a live PDF
 preview, files and templates, full history and backups, sharing and live
-co-editing, and now autocomplete, source-to-PDF jumps, an outline, word
-count, spell checking and a visual mode.
+co-editing, smart editing, and now Git push and pull, zip import and
+reference-library import.
 
 ```
 LATO/
@@ -33,6 +33,15 @@ LATO/
 > `middleware.ts` is replaced by `apps/web/proxy.ts`; the helper it needed,
 > `lib/supabase/middleware.ts`, is now filled in. Delete the old root
 > `middleware.ts` if it is still there: Next.js refuses to start with both.
+
+## What Phase 6 adds
+
+| Feature | What it does |
+|---|---|
+| Zip import | **Import a .zip** on the projects page makes a new project from another editor's download: a wrapping folder is dropped, build leftovers (`.aux`, `.log`, `.synctex.gz`…) and junk (`__MACOSX`, `.git`) are skipped, the main file and engine are guessed, and anything refused is listed with the reason. A `.zip` dropped into the file tree unpacks into that folder, keeping its own folders |
+| Zip export | (from Phase 3) downloads the whole project; a downloaded zip imports back with every file identical |
+| Library import | **Add reference → Import a library** reads BibTeX, RIS (Zotero, Mendeley, EndNote, most publishers) and CSL-JSON, shows each entry as IEEE prints it, skips keys already in use and appends the rest to a `.bib` file |
+| Git | The owner links a project to a branch on github.com, gitlab.com, bitbucket.org or codeberg.org (add others with `LATO_GIT_HOSTS`). Each person adds their own access token, stored encrypted. **Push** commits every project file on top of the branch and leaves files LATO doesn't hold (scripts, `.gitignore`, workflows) alone. **Pull** merges line by line: when both sides changed the same lines, your text stays and Git's copy is saved beside it as `name.from-git.tex`; files deleted in Git go to the bin, so nothing is lost. Push refuses if the branch moved since the last sync |
 
 ## What Phase 5 adds
 
@@ -236,8 +245,13 @@ IEEE reference accuracy: with Forge running,
 builds 15 references of all eight kinds with the real IEEEtran style and
 compares the printed list with the builder's preview, word for word.
 
+Git sync: `npm test` in `apps/web` includes `tests/unit/git-sync.test.ts`, which
+runs a real Git server (`git http-backend`, needs `git`) and pushes, pulls,
+merges and conflicts against it.
+
 Run `supabase/tests/rls_test.sql`, `supabase/tests/files_test.sql`,
-`supabase/tests/collab_test.sql` and `supabase/tests/spelling_test.sql` in the
+`supabase/tests/collab_test.sql`, `supabase/tests/spelling_test.sql` and
+`supabase/tests/git_test.sql` in the
 SQL editor: they create throwaway users, prove nobody can read or change
 another person's projects, files, images or history, exercise the bin,
 labels and restores, and roll everything back. Each ends with `ROLLBACK_OK`

@@ -25,6 +25,7 @@ import { liveExtension, type Draft, type Mark } from "./live-extensions";
 import { NotesPanel, type Composer } from "./notes-panel";
 import { OutlinePanel, WordCountDialog } from "./outline-panel";
 import { QuickText } from "./quick-text";
+import { GitDialog } from "./git-dialog";
 import { ReferenceBuilder } from "./reference-builder";
 import type { SpellMenu as SpellMenuInfo } from "./spell-extension";
 import { SpellMenu } from "./spell-menu";
@@ -116,6 +117,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
   const [toast, setToast] = useState<string | null>(null);
   const [bibTick, setBibTick] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [gitOpen, setGitOpen] = useState(false);
   const [historyTick, setHistoryTick] = useState(0);
   const splitBox = useRef<HTMLDivElement>(null);
   const leftPane = useRef<HTMLDivElement>(null);
@@ -701,7 +703,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
       const failed = results.filter((r) => !r.ok) as { name: string; error: string }[];
       setToast(
         failed.length
-          ? `${added.length ? `${added.length} uploaded. ` : ""}Not added: ${failed.map((f) => `${f.name}: ${f.error.replace(/\.$/, "")}`).join("; ")}.`
+          ? `${added.length ? `${added.length} uploaded. ` : ""}Not added: ${failed.slice(0, 5).map((f) => `${f.name}: ${f.error.replace(/\.$/, "")}`).join("; ")}${failed.length > 5 ? ` and ${failed.length - 5} more` : ""}.`
           : `${added.length} file${added.length === 1 ? "" : "s"} uploaded.`,
       );
       if (added.length === 1 && !added[0].replaced) void openFile(added[0].file);
@@ -1181,6 +1183,39 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     setWords(wordCount(mainFile, sourceTexts()));
   };
 
+  // --- Git pull: bring every open copy up to date ---------------------------------
+
+  const afterPull = async () => {
+    const res = await act.listProjectFiles(project.id);
+    if (!res) return;
+    setFiles(res.files);
+    setMainFile(res.mainFile);
+    for (const f of res.files) {
+      if (f.kind !== "text") continue;
+      if (liveIds.current.has(f.id)) {
+        // The live service merges the pulled text in for everyone.
+        void pw.current?.flush(f.id);
+        continue;
+      }
+      const d = docs.current.get(f.id);
+      if (!d) continue;
+      const loaded = await act.loadFile(f.id);
+      if (!loaded || loaded.content === d.saved) continue;
+      docs.current.set(f.id, { saved: loaded.content, current: loaded.content, version: loaded.version });
+      setState(f.id, "saved");
+      if (activeIdRef.current === f.id) editor.current?.setText(loaded.content);
+      else editor.current?.forget(f.id);
+    }
+    const active = activeIdRef.current;
+    if (active && !res.files.some((f) => f.id === active)) {
+      const main = res.files.find((f) => f.path === res.mainFile) ?? res.files.find((f) => f.kind === "text");
+      if (main) void openFile(main);
+    }
+    setBibTick((n) => n + 1);
+    void loadIndexTexts();
+    pw.current?.ping({ t: "files" });
+  };
+
   // --- Quick text and the reference builder -----------------------------------
 
   const [quickOpen, setQuickOpen] = useState(false);
@@ -1212,15 +1247,16 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     setRefOpen({ taken: [...taken] });
   };
 
-  const addReference = async ({ entry, key, path, cite }: { entry: string; key: string; path: string; cite: boolean }) => {
-    if (!(await saveAll())) return "Some changes haven't saved yet. Try again in a moment.";
+  /** Appends BibTeX to a .bib file and brings every open copy of it up to date. */
+  const appendBib = async (path: string, entry: string) => {
+    if (!(await saveAll())) return { error: "Some changes haven't saved yet. Try again in a moment." } as const;
     const res = await act.appendToBib({ projectId: project.id, path, entry });
-    if (!res.ok) return res.error;
+    if (!res.ok) return { error: res.error } as const;
     const { file, content, version, created } = res;
     setFiles((fs) => (fs.some((f) => f.id === file.id) ? fs.map((f) => (f.id === file.id ? file : f)) : [...fs, file]));
     indexTexts.current.set(file.id, content);
     if (liveIds.current.has(file.id)) {
-      // Live document: the live service merges the new entry in for everyone.
+      // Live document: the live service merges the new entries in for everyone.
       docs.current.set(file.id, { saved: content, current: content, version: 0 });
       void pw.current?.flush(file.id);
     } else {
@@ -1231,6 +1267,21 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
     }
     setBibTick((n) => n + 1);
     pw.current?.ping({ t: "files" });
+    return { file, created } as const;
+  };
+
+  const importReferences = async ({ entries, path, count }: { entries: string; path: string; count: number }) => {
+    const res = await appendBib(path, entries);
+    if ("error" in res) return res.error ?? "Couldn't import.";
+    setRefOpen(null);
+    setToast(`Imported ${count} reference${count === 1 ? "" : "s"} into ${path}.`);
+    return null;
+  };
+
+  const addReference = async ({ entry, key, path, cite }: { entry: string; key: string; path: string; cite: boolean }) => {
+    const res = await appendBib(path, entry);
+    if ("error" in res) return res.error ?? "Couldn't add the reference.";
+    const { file, created } = res;
     if (cite && activeIdRef.current !== file.id) {
       // "as shown in~\cite{x}": a tie keeps the number on the same line as the word before it.
       const sel = editor.current?.selection();
@@ -1536,6 +1587,22 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
             </svg>
             <span className="hidden sm:inline">History</span>
           </button>
+          {role !== "viewer" && role !== "commenter" ? (
+            <button
+              type="button"
+              onClick={() => setGitOpen(true)}
+              title="Bridges: push to and pull from a Git repository"
+              className={cx(buttonStyles.ghost, "px-3 py-2")}
+            >
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <circle cx="6" cy="5" r="1.8" />
+                <circle cx="6" cy="15" r="1.8" />
+                <circle cx="14" cy="8" r="1.8" />
+                <path d="M6 6.8v6.4M14 9.8c0 3-3.5 2.6-7 4" strokeLinecap="round" />
+              </svg>
+              <span className="hidden sm:inline">Git</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => void runBuild()}
@@ -1845,6 +1912,9 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           onClose={closeSpellMenu}
         />
       ) : null}
+      {gitOpen ? (
+        <GitDialog projectId={project.id} beforeSync={saveAll} onPulled={() => void afterPull()} onClose={() => setGitOpen(false)} />
+      ) : null}
       {quickOpen ? (
         <QuickText
           text={quickText}
@@ -1865,6 +1935,7 @@ export function Workspace({ nonce, project, files: initialFiles, texts, canEdit,
           takenKeys={refOpen.taken}
           canCite={canCiteHere}
           onAdd={addReference}
+          onImport={importReferences}
           onClose={() => setRefOpen(null)}
         />
       ) : null}

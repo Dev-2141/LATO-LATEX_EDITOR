@@ -43,6 +43,7 @@ type Editing =
 const ACCEPT = [
   ...[...TEXT_EXTENSIONS].map((e) => `.${e}`),
   ...Object.keys(BINARY_TYPES).map((e) => `.${e}`),
+  ".zip",
 ].join(",");
 
 const DRAG_TYPE = "application/x-lato-path";

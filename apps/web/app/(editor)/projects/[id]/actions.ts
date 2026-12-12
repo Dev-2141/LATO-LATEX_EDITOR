@@ -192,7 +192,7 @@ export async function appendToBib(input: { projectId: string; path: string; entr
   Result<{ file: files.FileMeta; content: string; version: number; created: boolean }>
 > {
   const parsed = z
-    .object({ projectId: id, path: z.string().trim().min(5).max(300), entry: z.string().min(10).max(20_000) })
+    .object({ projectId: id, path: z.string().trim().min(5).max(300), entry: z.string().min(10).max(MAX_TEXT_BYTES) })
     .safeParse(input);
   if (!parsed.success || !parsed.data.path.toLowerCase().endsWith(".bib") || !parsed.data.entry.trimStart().startsWith("@")) {
     return fail("That reference couldn't be added.");

@@ -1,4 +1,5 @@
 import { DictionaryList } from "@/components/dictionary-list";
+import { GitTokenList } from "@/components/git-token-list";
 import type { Metadata } from "next";
 import { ChangePasswordForm, ProfileForm, TwoStepSetup } from "@/components/settings-forms";
 import { SubmitButton } from "@/components/submit-button";
@@ -40,11 +41,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   const { notice } = await searchParams;
   const { supabase, user } = await requireUser();
 
-  const [{ data: profile }, { data: factors }, { data: activity }, { data: words }] = await Promise.all([
+  const [{ data: profile }, { data: factors }, { data: activity }, { data: words }, { data: tokens }] = await Promise.all([
     supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
     supabase.auth.mfa.listFactors(),
     supabase.from("activity_log").select("id, action, ip, user_agent, created_at").order("created_at", { ascending: false }).limit(15),
     supabase.from("user_words").select("word").order("word").limit(5000),
+    supabase.from("git_tokens").select("host, hint, created_at").order("host"),
   ]);
   const totp = factors?.totp?.find((f) => f.status === "verified");
   const n = typeof notice === "string" ? NOTICES[notice] : undefined;
@@ -94,6 +96,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
 
         <Section title="Dictionary" description="Words the spell checker accepts for you, in every project.">
           <DictionaryList initial={(words ?? []).map((w) => w.word as string)} />
+        </Section>
+
+        <Section title="Git access tokens" description="Tokens you added for pushing and pulling. They're stored encrypted and never shown again.">
+          <GitTokenList initial={(tokens ?? []) as { host: string; hint: string; created_at: string }[]} />
         </Section>
 
         <Section title="Your data" description="A copy of everything LATO stores about you, as a JSON file.">

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CreateProjectForm } from "@/components/create-project-form";
+import { ImportZip } from "@/components/import-zip";
 import { SubmitButton } from "@/components/submit-button";
 import { Alert, buttonStyles, cx } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -70,6 +71,9 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
       {!inBin ? (
         <div className="rounded-3xl p-6 glass border border-white/60 ring-1 ring-line/60 shadow-lg shadow-ink-soft/[0.06]">
           <CreateProjectForm builtins={builtins} mine={myTemplates ?? []} />
+          <div className="mt-5">
+            <ImportZip />
+          </div>
         </div>
       ) : (
         <p className="text-sm text-muted">

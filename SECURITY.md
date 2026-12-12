@@ -1,4 +1,4 @@
-# LATO security notes (Phase 5)
+# LATO security notes (Phase 6)
 
 No software can promise zero vulnerabilities. LATO uses defence in depth:
 each layer assumes the one in front of it has failed.
@@ -160,6 +160,33 @@ Compiling LaTeX runs untrusted code, so Forge is fenced in several layers:
   someone else just saved; live documents merge the new entry in.
 - Quick text inserts through the editor as typing, so Redline turns it into
   a suggestion when suggestion mode is on.
+
+## Bridges (Git and imports)
+- Git can only reach hosts on an allowlist (github.com, gitlab.com,
+  bitbucket.org, codeberg.org, plus `LATO_GIT_HOSTS`), over HTTPS only.
+  Addresses with passwords, query strings, `..` or SSH are refused. Every
+  redirect is checked against the same list (at most 3), downloads are capped
+  at 200 MB and every request times out after 120 s, so the server can't be
+  pointed at internal addresses such as the cloud metadata service.
+- Access tokens are encrypted with AES-256-GCM under `LATO_SECRET_KEY`, which
+  lives only in the web server's environment. The ciphertext is bound to the
+  person and host, so a row copied to another account won't decrypt. Tokens
+  are readable only by their owner (Row Level Security plus 2FA policy), only
+  the last 4 characters are ever shown, and the data export leaves them out.
+  Without `LATO_SECRET_KEY`, LATO refuses to store tokens.
+- Only the owner links, repoints or removes a link (the database enforces it
+  with a trigger, not just the UI); editors push and pull with their own
+  token; commenters and viewers can't. Repointing a link resets the sync
+  point. Git work is rate limited per person and per project.
+- Pull never overwrites silently: conflicting lines keep LATO's text and save
+  Git's copy beside it; deletions go to the bin and can be restored. Pulled
+  files go through the same name and content checks as uploads.
+- Zip files: at most 100 MB, 2,000 entries, 300 MB unpacked and a 200:1
+  compression ratio, checked before and during unpacking (sizes come from the
+  real data, not the headers). Paths with `..`, drive letters or odd names
+  are refused, images must really be images and text must be UTF-8.
+- Library imports are parsed as text and written through the same checked
+  `.bib` append as the reference form.
 
 ## Known limits, planned for later phases
 - In live editing, each save (about every 1.5 s) is credited in History to

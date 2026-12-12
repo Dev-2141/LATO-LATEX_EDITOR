@@ -51,7 +51,7 @@ export type RefInput = { kind: RefKind } & Partial<Record<RefField, string>>;
 
 type FieldSpec = { field: RefField; label: string; hint?: string; required?: boolean; multiline?: boolean };
 
-const AUTHORS: FieldSpec = { field: "authors", label: "Authors", hint: "One per line, as First Last or Last, First", required: true, multiline: true };
+const AUTHORS: FieldSpec = { field: "authors", label: "Authors", hint: "One per line: First Last, or Last, First. {Org Name} for an organisation", required: true, multiline: true };
 const TITLE: FieldSpec = { field: "title", label: "Title", required: true };
 const YEAR: FieldSpec = { field: "year", label: "Year", required: true };
 const MONTH: FieldSpec = { field: "month", label: "Month" };
@@ -151,6 +151,9 @@ export type Person = { first: string; last: string };
 export function parsePerson(line: string): Person | null {
   const s = line.replace(/\s+/g, " ").trim();
   if (!s) return null;
+  // {World Health Organization}: a body, not a person; printed as written.
+  const braced = /^\{(.+)\}$/.exec(s);
+  if (braced) return { first: "", last: braced[1].trim() };
   if (s.includes(",")) {
     const [last, ...rest] = s.split(",");
     return { last: last.trim(), first: rest.join(",").trim() };
